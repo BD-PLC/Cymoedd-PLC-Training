@@ -1,0 +1,1184 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PLC Ladder Trainer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a workshop tool — calm, technical, exact, like TIA Portal on a good day.
+   IDEA: the student's bench: TIA program editor on the left, the college's own PCB trainer on the right.
+   PICTURE: the live ladder editor plus the green Traffic Light Simulator board, lit by the student's program.
+   COLOUR and TYPE: Siemens petrol teal on clean white/slate; PCB green + silkscreen yellow; IBM Plex Sans + Plex Mono for addresses.
+   LAYOUT: task brief | editor | board + CPU status; stacks board, task, editor on phones. */
+:root{color-scheme:light dark;
+--bg:light-dark(#eef2f3,#0d1a1f);--panel:light-dark(#ffffff,#13252c);--ink:light-dark(#0b2530,#e3eef0);--mute:light-dark(#5a6f76,#8ea6ad);
+--line:light-dark(#d5dfe2,#24414a);--teal:light-dark(#00838a,#2cc3c3);--tealbg:light-dark(#e0f3f3,#103a3d);
+--flow:#16a34a;--noflow:light-dark(#3b6fd1,#6f9bf0);--wire:light-dark(#22343a,#c4d4d8);--bad:light-dark(#c0262d,#ff6b6b);--good:light-dark(#15803d,#4ade80);
+--pcb:#17602a;--silk:#f1df63}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+button,select,input{font:inherit;color:inherit}
+.mono{font-family:"IBM Plex Mono",ui-monospace,monospace}
+header{background:var(--panel);border-bottom:1px solid var(--line);padding:10px max(2vw,12px);display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+header h1{font-size:19px;margin:0;font-weight:700;letter-spacing:-.01em;white-space:nowrap}
+header h1 span{color:var(--teal)}
+.tabs{display:flex;gap:6px;overflow-x:auto;flex:1;padding:2px}
+.tab{flex:none;border:1px solid var(--line);background:transparent;border-radius:8px;padding:6px 11px;cursor:pointer;min-height:40px;text-align:left;line-height:1.2}
+.tab b{display:block;font-size:13px}.tab small{font-size:12px;color:var(--mute)}
+.tab[aria-selected=true]{background:var(--teal);border-color:var(--teal);color:#fff}.tab[aria-selected=true] small{color:#e6fbfb}
+.tab.done b::after{content:" ✓";color:var(--good)}.tab[aria-selected=true].done b::after{color:#fff}
+main{display:grid;grid-template-columns:300px minmax(0,1fr) 380px;gap:14px;padding:14px max(2vw,12px);align-items:start}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+.col{display:grid;gap:14px}
+h2{font-size:20px;line-height:1.15;margin:0 0 8px}h3{font-size:15px;margin:14px 0 6px}
+.brief p,.brief li{font-size:14.5px}.brief ul{padding-left:18px;margin:6px 0}.hint{color:var(--mute);font-size:13.5px}
+table.seq{width:100%;border-collapse:collapse;font-size:13.5px}.seq td{border-top:1px solid var(--line);padding:5px 4px}.seq td+td{text-align:right;white-space:nowrap;color:var(--mute)}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:8px 12px;cursor:pointer;min-height:40px;white-space:nowrap}
+.btn:hover{border-color:var(--teal)}.btn:focus-visible,.tab:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--teal);outline-offset:1px}
+.btn.pri{background:var(--teal);border-color:var(--teal);color:#fff;font-weight:600}
+.btn.run{background:var(--flow);border-color:var(--flow);color:#fff;font-weight:600}.btn.stop{background:var(--bad);border-color:var(--bad);color:#fff;font-weight:600}
+.btn.sm{min-height:32px;padding:4px 9px;font-size:13px}
+select,input[type=text]{border:1px solid var(--line);background:var(--panel);border-radius:7px;padding:6px 8px;min-height:38px;font-size:16px}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;position:sticky;top:0;z-index:5;background:var(--bg);padding:6px 0 10px}
+.toolbar .sp{flex:1}
+.errs{border:1px solid var(--bad);color:var(--bad);border-radius:10px;padding:10px 14px;margin-bottom:12px;font-size:14px}.errs ul{margin:4px 0 0;padding-left:18px}
+.net{background:var(--panel);border:1px solid var(--line);border-radius:10px;margin-bottom:12px;overflow:hidden}
+.nethead{display:flex;gap:8px;align-items:center;padding:6px 10px;background:light-dark(#e9eff1,#183039);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.nethead b{font-size:14px;white-space:nowrap}.nethead input{flex:1;min-height:32px;font-size:14px;padding:3px 8px;min-width:120px}
+.nethead select{min-height:32px;font-size:13px;padding:2px 6px}
+.ladder{overflow-x:auto}.ladder svg{display:block}
+svg .el{cursor:pointer}svg .el:hover .hit{fill:var(--tealbg)}svg .el.sel .hit{fill:var(--tealbg);stroke:var(--teal)}
+svg .slot{cursor:pointer}svg .slot circle{fill:var(--panel);stroke:var(--teal)}svg .slot:hover circle{fill:var(--teal)}svg .slot:hover path{stroke:#fff}
+.empty{border:2px dashed var(--line);border-radius:12px;padding:30px;text-align:center;color:var(--mute)}
+#pop{position:absolute;z-index:50;width:300px;background:var(--panel);border:1px solid var(--teal);border-radius:12px;box-shadow:0 12px 40px rgb(0 0 0 / .22);padding:14px;display:none}
+#pop label{display:block;font-size:12.5px;color:var(--mute);margin:8px 0 3px}#pop select,#pop input{width:100%}
+#pop .row{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.seg{display:flex;gap:4px;flex-wrap:wrap}.seg button{flex:1;min-width:44px;min-height:36px;border:1px solid var(--line);background:var(--panel);border-radius:7px;cursor:pointer;font-size:13px}
+.seg button[aria-pressed=true]{background:var(--teal);color:#fff;border-color:var(--teal)}
+.res{list-style:none;padding:0;margin:8px 0 0;font-size:14px}.res li{padding:7px 0;border-top:1px solid var(--line);display:grid;grid-template-columns:22px minmax(0,1fr);gap:4px}
+.res .ok{color:var(--good);font-weight:700}.res .no{color:var(--bad);font-weight:700}.res .op{color:var(--mute)}.res small{display:block;color:var(--mute)}
+.verdict{font-weight:600;margin-top:10px;padding:10px 12px;border-radius:8px}.verdict.pass{background:light-dark(#dcfce7,#0f3a22);color:var(--good)}.verdict.fail{background:light-dark(#fee2e2,#43161a);color:var(--bad)}
+.board svg{width:100%;height:auto;display:block;border-radius:10px;touch-action:none}
+.cpu{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:13.5px;align-items:center}
+.leds{display:flex;gap:4px;flex-wrap:wrap}.led{width:20px;height:20px;border-radius:4px;background:light-dark(#d9e2e4,#203840);font:10px/20px "IBM Plex Mono",monospace;text-align:center;color:var(--mute)}
+.led.on{background:#22c55e;color:#04230f}.led.run{background:#22c55e}.led.stopc{background:#f59e0b}
+.watch{width:100%;border-collapse:collapse;font-size:13px}.watch td,.watch th{padding:4px;border-top:1px solid var(--line);text-align:left}.watch td:last-child,.watch th:last-child{text-align:right}
+.tags{width:100%;border-collapse:collapse;font-size:13px}.tags td{padding:3px 4px;border-top:1px solid var(--line)}.tags td:first-child{color:var(--teal);white-space:nowrap}
+.fig{position:relative;height:0;overflow:hidden}.chart svg{width:100%;display:block}
+.small{font-size:13px;color:var(--mute)}
+details summary{cursor:pointer;font-weight:600;font-size:14px}
+@media(max-width:1250px){main{grid-template-columns:minmax(0,1fr) 360px}#taskCol{grid-column:1/-1;grid-row:1}#taskCol{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}#taskCol{grid-template-columns:minmax(0,1fr);grid-row:2}#boardCol{grid-row:1}#edCol{grid-row:3}header h1{font-size:17px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <h1>PLC Ladder Trainer <span>· S7-1200</span></h1>
+  <nav class="tabs" id="tabs" role="tablist"></nav>
+</header>
+<main>
+  <section class="col" id="taskCol">
+    <div class="card brief" id="brief"></div>
+    <div class="card" id="checkCard">
+      <h2>Check your program</h2>
+      <p class="small">Runs your program on a fresh PLC at high speed and tests it against the specification.</p>
+      <button class="btn pri" id="checkBtn">Check my program</button>
+      <div id="results"></div>
+    </div>
+  </section>
+  <section id="edCol">
+    <div class="toolbar">
+      <button class="btn run" id="runBtn">▶ Run</button>
+      <button class="btn" id="restartBtn" title="Cold restart: clears memory, timers and counters">Restart</button>
+      <select id="speed" aria-label="Simulation speed"><option value="1">Speed ×1</option><option value="2">×2</option><option value="5">×5</option></select>
+      <span class="sp"></span>
+      <button class="btn" id="undoBtn">Undo</button>
+      <select id="copyFrom" aria-label="Start from another program"></select>
+      <button class="btn" id="clearBtn">Clear</button>
+      <button class="btn pri" id="addNet">+ Network</button>
+    </div>
+    <div id="errs"></div>
+    <div id="nets"></div>
+  </section>
+  <section class="col" id="boardCol">
+    <div class="card board" id="boardCard"></div>
+    <div class="card">
+      <div class="cpu">
+        <span>CPU 1215C</span><span><span class="led" id="runLed" style="display:inline-block;vertical-align:middle;width:44px;font-weight:600"></span></span>
+        <span>DI a</span><div class="leds" id="diLeds"></div>
+        <span>DQ a</span><div class="leds" id="dqLeds"></div>
+        <span>Scans</span><span class="mono" id="scanCount">0</span>
+        <span>Cycle</span><span class="mono">10 ms (simulated)</span>
+      </div>
+      <div id="watchBox"></div>
+    </div>
+    <div class="card">
+      <details><summary>Tag table</summary><table class="tags mono" id="tagTable"></table>
+      <p class="small">%M1.0–%M1.3 are the CPU system memory byte (FirstScan, AlwaysTRUE, AlwaysFALSE) and are read-only.</p></details>
+    </div>
+  </section>
+</main>
+<div id="pop" role="dialog" aria-label="Edit instruction"></div>
+<script>
+// ===== PLC ENGINE (S7-1200 style ladder) =====
+const DT = 10; // ms per simulated scan
+const SYS = { 'M1.0': 'FirstScan', 'M1.2': 'AlwaysTRUE', 'M1.3': 'AlwaysFALSE' };
+const BOX_KIND = { TON: 'T', TOF: 'T', TP: 'T', TONR: 'T', CTU: 'C', CTD: 'C', CTUD: 'C' };
+
+function parseTime(s) {
+  if (s == null) return null;
+  s = String(s).trim().toUpperCase().replace(/_/g, '');
+  const m = s.match(/^T#(?:(\d+(?:\.\d+)?)D)?(?:(\d+(?:\.\d+)?)H)?(?:(\d+(?:\.\d+)?)M(?!S))?(?:(\d+(?:\.\d+)?)S)?(?:(\d+)MS)?$/);
+  if (!m || s === 'T#') return null;
+  const [, d, h, mi, se, ms] = m;
+  return Math.round((+d || 0) * 864e5 + (+h || 0) * 36e5 + (+mi || 0) * 6e4 + (+se || 0) * 1e3 + (+ms || 0));
+}
+function fmtTime(ms) {
+  ms = Math.max(0, Math.round(ms));
+  const s = Math.floor(ms / 1000), r = ms % 1000;
+  if (!s) return 'T#' + r + 'MS';
+  return 'T#' + s + 'S' + (r ? '_' + r + 'MS' : '');
+}
+function isBitAddr(op) { return /^[IQM]\d+\.[0-7]$/.test(op || ''); }
+function isMember(op) { return /^IEC_(Timer|Counter)_\d+_DB\.(Q|QU|QD|ET|CV)$/.test(op || ''); }
+function validBit(op) { return isBitAddr(op) || (isMember(op) && /\.(Q|QU|QD)$/.test(op)); }
+
+class PLC {
+  constructor(prog) {
+    this.prog = prog;
+    this.mem = {};          // bit image: 'I0.0' -> bool
+    this.inst = {};         // instance DBs
+    this.edge = new Map();  // edge memory per element
+    this.mon = new Map();   // monitoring data per element/coil/box
+    this.first = true; this.scans = 0; this.t = 0;
+    for (const n of prog.networks) if (n.box) this.inst[n.box.inst] = this.newInst(n.box);
+  }
+  newInst(b) {
+    return BOX_KIND[b.type] === 'T' ? { kind: 'T', Q: false, ET: 0, IN: false, run: false }
+      : { kind: 'C', QU: false, QD: false, CV: 0, pCU: false, pCD: false };
+  }
+  bit(op) {
+    if (!op) return false;
+    if (op === 'M1.0') return this.first;
+    if (op === 'M1.2') return true;
+    if (op === 'M1.3') return false;
+    if (isMember(op)) {
+      const [name, mb] = op.split('.');
+      const i = this.inst[name]; if (!i) return false;
+      if (mb === 'Q') return i.kind === 'T' ? i.Q : i.QU;
+      return !!i[mb];
+    }
+    return !!this.mem[op];
+  }
+  val(op, dtype) {
+    if (isMember(op)) {
+      const [name, mb] = op.split('.');
+      const i = this.inst[name]; if (!i) return 0;
+      return i[mb] | 0;
+    }
+    if (dtype === 'Time') { const t = parseTime(op); return t == null ? 0 : t; }
+    const n = parseInt(op, 10); return isNaN(n) ? 0 : n;
+  }
+  setBit(op, v) { if (isBitAddr(op) && !SYS[op] && op[0] !== 'I') this.mem[op] = !!v; }
+  contact(el) {
+    let c;
+    switch (el.t) {
+      case 'NO': c = this.bit(el.op); break;
+      case 'NC': c = !this.bit(el.op); break;
+      case 'P': case 'N': {
+        const v = this.bit(el.op), prev = !!this.edge.get(el);
+        this.edge.set(el, v);
+        c = el.t === 'P' ? (v && !prev) : (!v && prev); break;
+      }
+      case 'CMP': {
+        const dt = el.dtype || (/\.ET$/.test(el.a) ? 'Time' : 'Int');
+        const a = this.val(el.a, dt), b = this.val(el.b, dt);
+        c = { '==': a === b, '<>': a !== b, '>=': a >= b, '<=': a <= b, '>': a > b, '<': a < b }[el.cmp];
+        break;
+      }
+      default: c = false;
+    }
+    return !!c;
+  }
+  runBox(b, IN, dt) {
+    const i = this.inst[b.inst] || (this.inst[b.inst] = this.newInst(b));
+    const PT = parseTime(b.pt) || 0, PV = parseInt(b.pv, 10) || 0;
+    switch (b.type) {
+      case 'TON':
+        if (IN) { i.ET = i.IN ? Math.min(PT, i.ET + dt) : 0; i.Q = i.ET >= PT; }
+        else { i.ET = 0; i.Q = false; }
+        break;
+      case 'TOF':
+        if (IN) { i.ET = 0; i.Q = true; i.run = false; }
+        else if (i.IN || i.run) { i.run = true; i.ET = i.IN ? 0 : Math.min(PT, i.ET + dt); if (i.ET >= PT) { i.Q = false; i.run = false; } }
+        break;
+      case 'TP':
+        if (i.run) { i.ET = Math.min(PT, i.ET + dt); if (i.ET >= PT) { i.run = false; i.Q = false; } }
+        else if (IN && !i.IN && !i.Q && (i.ET === 0 || i.ET >= PT)) { i.run = true; i.Q = PT > 0; i.ET = 0; }
+        if (!i.run && !IN && i.ET >= PT) i.ET = 0;
+        break;
+      case 'TONR':
+        if (this.bit(b.r)) { i.ET = 0; i.Q = false; }
+        else { if (IN && i.IN) i.ET = Math.min(PT, i.ET + dt); i.Q = i.ET >= PT; }
+        break;
+      case 'CTU':
+        if (this.bit(b.r)) i.CV = 0; else if (IN && !i.pCU && i.CV < 32767) i.CV++;
+        i.pCU = IN; i.QU = i.CV >= PV; break;
+      case 'CTD':
+        if (this.bit(b.ld)) i.CV = PV; else if (IN && !i.pCD && i.CV > -32768) i.CV--;
+        i.pCD = IN; i.QD = i.CV <= 0; break;
+      case 'CTUD': {
+        const cd = this.bit(b.cd);
+        if (this.bit(b.r)) i.CV = 0;
+        else if (this.bit(b.ld)) i.CV = PV;
+        else {
+          if (IN && !i.pCU && i.CV < 32767) i.CV++;
+          if (cd && !i.pCD && i.CV > -32768) i.CV--;
+        }
+        i.pCU = IN; i.pCD = cd; i.QU = i.CV >= PV; i.QD = i.CV <= 0; break;
+      }
+    }
+    i.IN = IN;
+    if (i.kind === 'T') return i.Q;
+    return b.type === 'CTD' ? i.QD : i.QU;
+  }
+  scan(inputs, dt = DT) {
+    for (const k in inputs) if (k[0] === 'I') this.mem[k] = !!inputs[k];
+    const mon = this.mon; mon.clear();
+    for (const n of this.prog.networks) {
+      let p = true;
+      for (const g of n.groups) {
+        const gin = p; let gout = false;
+        for (const br of g.branches) {
+          let q = gin;
+          for (const el of br) {
+            const c = this.contact(el); const inP = q; q = q && c;
+            mon.set(el, { in: inP, out: q, c });
+          }
+          mon.set(br, q); gout = gout || q;
+        }
+        mon.set(g, { in: gin, out: gout }); p = gout;
+      }
+      mon.set(n, p);
+      let cp = p;
+      if (n.box) { cp = this.runBox(n.box, p, dt); mon.set(n.box, { in: p, out: cp }); }
+      for (const c of n.coils) {
+        if (c.type === '=') this.setBit(c.op, cp);
+        else if (c.type === 'S' && cp) this.setBit(c.op, true);
+        else if (c.type === 'R' && cp) this.setBit(c.op, false);
+        mon.set(c, cp);
+      }
+    }
+    this.first = false; this.scans++; this.t += dt;
+    const out = {};
+    for (const k in this.mem) if (k[0] === 'Q') out[k] = this.mem[k];
+    return out;
+  }
+}
+
+// ===== Program helpers =====
+function allEls(prog) {
+  const r = [];
+  prog.networks.forEach(n => n.groups.forEach(g => g.branches.forEach(b => b.forEach(e => r.push(e)))));
+  return r;
+}
+function problems(prog, board) {
+  const errs = [];
+  const used = new Set(prog.networks.filter(n => n.box).map(n => n.box.inst));
+  prog.networks.forEach((n, ni) => {
+    const where = 'Network ' + (ni + 1);
+    if (!n.coils.length && !n.box) errs.push(where + ': rung has no output (coil or box).');
+    n.groups.forEach(g => g.branches.forEach(b => b.forEach(e => {
+      if (e.t === 'CMP') {
+        if (!isMember(e.a)) errs.push(where + ': comparator IN1 must be a timer ET or counter CV.');
+        else if (!used.has(e.a.split('.')[0])) errs.push(where + ': ' + e.a + ' does not exist.');
+        const dt = /\.ET$/.test(e.a) ? 'Time' : 'Int';
+        if (dt === 'Time' && parseTime(e.b) == null) errs.push(where + ': comparator IN2 needs a time like T#5S.');
+        if (dt === 'Int' && !/^-?\d+$/.test(String(e.b).trim())) errs.push(where + ': comparator IN2 needs a whole number.');
+      } else if (!validBit(e.op)) errs.push(where + ': a contact has no valid address.');
+      else if (isMember(e.op) && !used.has(e.op.split('.')[0])) errs.push(where + ': ' + e.op + ' does not exist.');
+    })));
+    n.coils.forEach(c => {
+      if (!isBitAddr(c.op)) errs.push(where + ': a coil has no valid address.');
+      else if (c.op[0] === 'I') errs.push(where + ': a coil cannot write to an input (' + c.op + ').');
+      else if (SYS[c.op]) errs.push(where + ': ' + c.op + ' is a system memory bit and is read-only.');
+    });
+    if (n.box) {
+      const b = n.box;
+      if (BOX_KIND[b.type] === 'T' && !parseTime(b.pt)) errs.push(where + ': ' + b.type + ' needs a preset time PT, e.g. T#5S.');
+      if (BOX_KIND[b.type] === 'C' && !/^\d+$/.test(String(b.pv).trim())) errs.push(where + ': ' + b.type + ' needs a preset value PV.');
+    }
+  });
+  const insts = prog.networks.filter(n => n.box).map(n => n.box.inst);
+  const dup = insts.filter((x, i) => insts.indexOf(x) !== i);
+  if (dup.length) errs.push('Instance ' + dup[0] + ' is used by more than one block — each timer/counter needs its own DB.');
+  return errs;
+}
+
+// ===== Test harness =====
+class Harness {
+  constructor(prog, board) {
+    this.plc = new PLC(prog); this.inp = {}; this.t = 0; this.trace = [];
+    for (const i of board.inputs) this.inp[i.addr] = !!i.nc;
+  }
+  set(a, v) { this.inp[a] = v; }
+  run(ms) {
+    const n = Math.round(ms / DT);
+    for (let k = 0; k < n; k++) {
+      const out = this.plc.scan(this.inp); this.t += DT;
+      this.trace.push({ t: this.t, q: { ...out }, i: { ...this.inp } });
+    }
+  }
+  q(a) { return !!this.plc.mem[a]; }
+  pat(addrs) { return addrs.map(a => this.q(a) ? 1 : 0).join(''); }
+  press(a, ms = 300) { this.set(a, true); this.run(ms); this.set(a, false); }
+}
+function patAt(rec, addrs) { return addrs.map(a => rec.q[a] ? 1 : 0).join(''); }
+function segments(trace, addrs, from = 0, to = Infinity) {
+  const segs = [];
+  for (const r of trace) {
+    if (r.t <= from || r.t > to) continue;
+    const p = patAt(r, addrs), last = segs[segs.length - 1];
+    if (last && last.p === p) last.end = r.t; else segs.push({ p, start: r.t - DT, end: r.t });
+  }
+  // remove single-scan glitches (< 60 ms) then re-merge
+  const clean = [];
+  for (const s of segs) {
+    if (s.end - s.start < 60 && clean.length) { clean[clean.length - 1].end = s.end; continue; }
+    const last = clean[clean.length - 1];
+    if (last && last.p === s.p) last.end = s.end; else clean.push({ ...s });
+  }
+  clean.forEach(s => s.d = (s.end - s.start) / 1000);
+  return clean;
+}
+const sec = x => (Math.round(x * 10) / 10) + ' s';
+function checkCycle(segs, cycle, names, minSegs, tol = 0.3, startIdx = 0) {
+  const nm = p => names[p] || ('outputs ' + p);
+  if (!segs.length) return 'Nothing happened on the outputs.';
+  for (let i = 0; i < segs.length; i++) {
+    const s = segs[i], e = cycle[(startIdx + i) % cycle.length], last = i === segs.length - 1;
+    if (s.p !== e.p) return i === 0 ? ('Expected ' + nm(e.p) + ' to start with, but saw ' + nm(s.p) + '.')
+      : ('After ' + nm(segs[i - 1].p) + ' expected ' + nm(e.p) + ', but saw ' + nm(s.p) + '.');
+    if (last) { if (s.d > e.d + tol) return nm(s.p) + ' stayed on for ' + sec(s.d) + ' and never changed — expected ' + sec(e.d) + '.'; }
+    else if (Math.abs(s.d - e.d) > tol) return nm(s.p) + ' lasted ' + sec(s.d) + ', expected ' + sec(e.d) + '.';
+  }
+  if (segs.length < minSegs) return 'The sequence stopped early.';
+  return null;
+}
+function countBoxes(prog, kind) { return prog.networks.filter(n => n.box && (!kind || BOX_KIND[n.box.type] === kind)).length; }
+function usesAddr(prog, a) {
+  return allEls(prog).some(e => e.op === a) || prog.networks.some(n => n.box && [n.box.r, n.box.ld, n.box.cd].includes(a));
+}
+
+// ===== Board: traffic lights =====
+const BOARDS = {
+  traffic: {
+    name: 'Traffic Light Simulator',
+    inputs: [{ addr: 'I0.0', name: 'Crossing Button', kind: 'button' }],
+    outputs: [
+      { addr: 'Q0.0', name: 'Red1', col: 'red' }, { addr: 'Q0.1', name: 'Amber1', col: 'amber' }, { addr: 'Q0.2', name: 'Green1', col: 'green' },
+      { addr: 'Q0.3', name: 'Red2', col: 'red' }, { addr: 'Q0.4', name: 'Amber2', col: 'amber' }, { addr: 'Q0.5', name: 'Green2', col: 'green' },
+      { addr: 'Q0.6', name: 'Do Not Cross', col: 'red' }, { addr: 'Q0.7', name: 'Safe To Cross', col: 'green' }
+    ]
+  }
+};
+
+// ===== Scenarios =====
+const NS = ['Q0.0', 'Q0.1', 'Q0.2'];
+const NS_NAMES = { '100': 'Red', '110': 'Red + Amber', '001': 'Green', '010': 'Amber', '000': 'all lights off', '111': 'all three lights', '011': 'Amber + Green', '101': 'Red + Green' };
+const SINGLE_CYCLE = [{ p: '100', d: 5 }, { p: '110', d: 2 }, { p: '001', d: 5 }, { p: '010', d: 2 }];
+const SIX = ['Q0.0', 'Q0.1', 'Q0.2', 'Q0.3', 'Q0.4', 'Q0.5'];
+const DOUBLE_CYCLE = [
+  { p: '001100', d: 6 }, { p: '010100', d: 2 }, { p: '100110', d: 2 },
+  { p: '100001', d: 6 }, { p: '100010', d: 2 }, { p: '110100', d: 2 }];
+function sixName(p) {
+  const head = s => ({ '100': 'Red', '110': 'Red+Amber', '001': 'Green', '010': 'Amber', '000': 'off', '011': 'Amber+Green', '101': 'Red+Green', '111': 'all on' }[s]);
+  return 'N/S ' + head(p.slice(0, 3)) + ' / E/W ' + head(p.slice(3));
+}
+const SIX_NAMES = new Proxy({}, { get: (_, p) => sixName(String(p)) });
+
+function interlock(trace) {
+  for (const r of trace) {
+    if (r.q['Q0.2'] && r.q['Q0.5']) return 'Both greens were on together at ' + sec(r.t / 1000) + ' — this must never happen, even for one scan.';
+    if (!r.q['Q0.0'] && !r.q['Q0.3']) return 'At ' + sec(r.t / 1000) + ' neither direction was showing red.';
+  }
+  return null;
+}
+function oneTimerCmp(prog) {
+  const t = countBoxes(prog, 'T'), c = allEls(prog).filter(e => e.t === 'CMP').length;
+  if (t !== 1) return 'Use exactly one timer (you have ' + t + ').';
+  if (c < 3) return 'Use comparators on the timer\'s ET to decide each light (found ' + c + ').';
+  return null;
+}
+function testDouble(prog, board) {
+  const h = new Harness(prog, board); h.run(45000);
+  return [
+    { name: 'Junction sequence (two full cycles)', err: checkCycle(segments(h.trace, SIX), DOUBLE_CYCLE, SIX_NAMES, 10), trace: h.trace, watch: SIX },
+    { name: 'Interlock — never both greens, one direction always on red', err: interlock(h.trace) },
+    { name: 'Program structure', err: oneTimerCmp(prog) }];
+}
+
+const SCENARIOS = [
+  {
+    id: 'TL1', title: 'Traffic lights in states', board: 'traffic',
+    allow: ['NO', 'NC', 'P', 'N', '=', 'S', 'R'],
+    brief: `<p>Program the North/South lights as a <b>state sequence</b>. Use one memory bit per state and step to the next state each time the Crossing Button (I0.0) is pressed — for this task only, the button is a "next state" button.</p>
+<ul><li>M0.0 = Red, M0.1 = Red + Amber, M0.2 = Green, M0.3 = Amber</li>
+<li>Only one state bit may be on at a time; after Amber it returns to Red.</li>
+<li>Use FirstScan (%M1.0) to set the Red state when the PLC starts.</li>
+<li>Drive the lights from the state bits, not from the button.</li></ul>
+<p class="hint">Hint: if one press jumps through several states, think about edge detection and the order the networks are scanned.</p>`,
+    seq: [['Red', 'Q0.0'], ['Red + Amber', 'Q0.0 + Q0.1'], ['Green', 'Q0.2'], ['Amber', 'Q0.1']],
+    tests(prog, board) {
+      const h = new Harness(prog, board); h.run(500);
+      const r = [];
+      const p0 = h.pat(NS);
+      r.push({ name: 'Starts on Red at power-up', err: p0 === '100' ? null : 'At power-up expected Red only, but saw ' + (NS_NAMES[p0] || p0) + '.' });
+      const exp = ['110', '001', '010', '100'], nm = ['Red + Amber', 'Green', 'Amber', 'Red'];
+      let err = null;
+      for (let k = 0; k < 4 && !err; k++) {
+        h.press('I0.0', 300); h.run(500);
+        const p = h.pat(NS);
+        if (p !== exp[k]) err = 'After press ' + (k + 1) + ' expected ' + nm[k] + ', but saw ' + (NS_NAMES[p] || p) + '.';
+      }
+      r.push({ name: 'Each press moves one state: Red → Red+Amber → Green → Amber → Red', err, trace: h.trace, watch: NS.concat('I0.0') });
+      const h2 = new Harness(prog, board); h2.run(300); h2.set('I0.0', true); h2.run(2000);
+      const p2 = h2.pat(NS);
+      r.push({ name: 'Holding the button down only moves one state', err: p2 === '110' ? null : 'After holding the button for 2 s expected Red + Amber, but saw ' + (NS_NAMES[p2] || p2) + '.' });
+      return r;
+    }
+  },
+  {
+    id: 'TL2', title: 'Single traffic light with timers', board: 'traffic',
+    allow: ['NO', 'NC', 'P', 'N', '=', 'S', 'R', 'TON', 'TOF', 'TP'],
+    brief: `<p>Make the North/South lights run <b>automatically</b>. Start from your TL1 state program and replace the button transitions with on-delay timers.</p>
+<ul><li>Red 5 s → Red + Amber 2 s → Green 5 s → Amber 2 s, then repeat.</li>
+<li>The lights must start on Red at power-up.</li><li>The Crossing Button is not used in this task.</li></ul>`,
+    seq: [['Red', '5 s'], ['Red + Amber', '2 s'], ['Green', '5 s'], ['Amber', '2 s']],
+    tests(prog, board) {
+      const h = new Harness(prog, board); h.run(30000);
+      return [
+        { name: 'Timed sequence (two full cycles, ±0.3 s)', err: checkCycle(segments(h.trace, NS), SINGLE_CYCLE, NS_NAMES, 7), trace: h.trace, watch: NS },
+        { name: 'Runs without the Crossing Button', err: usesAddr(prog, 'I0.0') ? 'This task should run on timers only — remove I0.0 from the program.' : null },
+        { name: 'Uses timers', err: countBoxes(prog, 'T') ? null : 'No timers found.' }];
+    }
+  },
+  {
+    id: 'TL3', title: 'Single light — timer and comparators', board: 'traffic',
+    allow: ['NO', 'NC', '=', 'S', 'R', 'CMP', 'TON', 'TONR'],
+    brief: `<p>Produce the same North/South sequence using <b>one timer</b> and comparator instructions on its elapsed time (ET) — the same method as the beacon task (Task 5e).</p>
+<ul><li>Red 5 s → Red + Amber 2 s → Green 5 s → Amber 2 s, repeating every 14 s.</li>
+<li>The timer must restart itself at the end of each cycle.</li>
+<li>Work out the ET range for each light before you build it.</li></ul>`,
+    seq: [['Red', 'ET 0–5 s'], ['Red + Amber', 'ET 5–7 s'], ['Green', 'ET 7–12 s'], ['Amber', 'ET 12–14 s']],
+    tests(prog, board) {
+      const h = new Harness(prog, board); h.run(30000);
+      return [
+        { name: 'Timed sequence (two full cycles, ±0.3 s)', err: checkCycle(segments(h.trace, NS), SINGLE_CYCLE, NS_NAMES, 7), trace: h.trace, watch: NS },
+        { name: 'One timer + comparators', err: oneTimerCmp(prog) }];
+    }
+  },
+  {
+    id: 'TL4', title: 'Single light with pedestrian crossing', board: 'traffic',
+    allow: ['NO', 'NC', 'P', 'N', '=', 'S', 'R', 'CMP', 'TON', 'TOF', 'TP', 'TONR'],
+    brief: `<p>A standalone crossing on a straight road. The North/South lights rest on <b>Green</b> with <b>Do Not Cross</b> lit until a pedestrian presses the Crossing Button (I0.0).</p>
+<ul><li>A short press must be remembered (latched) until it is served.</li>
+<li>Sequence after a press: Amber 3 s → Red 2 s → Red + <b>Safe To Cross</b> 6 s → Red 2 s → Red + Amber 2 s → back to Green.</li>
+<li>Do Not Cross is on whenever Safe To Cross is off.</li>
+<li>After the crossing, the lights stay on Green until the button is pressed again.</li></ul>
+<p class="hint">Extension: add a 10 s minimum green, so a press straight after the crossing is held until the traffic has had 10 s of green.</p>`,
+    seq: [['Green (rest)', 'until pressed'], ['Amber', '3 s'], ['Red', '2 s'], ['Red + Safe To Cross', '6 s'], ['Red', '2 s'], ['Red + Amber', '2 s']],
+    tests(prog, board) {
+      const W = ['Q0.0', 'Q0.1', 'Q0.2', 'Q0.6', 'Q0.7'];
+      const N = { '00110': 'Green', '01010': 'Amber', '10010': 'Red', '10001': 'Red + Safe To Cross', '11010': 'Red + Amber' };
+      const nm = p => N[p] || ('outputs ' + p);
+      const h = new Harness(prog, board); h.run(10000);
+      const idle = segments(h.trace, W);
+      const r = [];
+      r.push({ name: 'Rests on Green + Do Not Cross with no request', err: (idle.length === 1 && idle[0].p === '00110') ? null : 'Without a button press expected Green + Do Not Cross only, but saw ' + idle.map(s => nm(s.p)).join(' → ') + '.' });
+      h.press('I0.0', 200); h.run(40000);
+      const segs = segments(h.trace, W, 10000);
+      const cyc = [{ p: '00110', d: 0.2 }, { p: '01010', d: 3 }, { p: '10010', d: 2 }, { p: '10001', d: 6 }, { p: '10010', d: 2 }, { p: '11010', d: 2 }];
+      let err = null;
+      if (segs[0] && segs[0].p === '00110' && segs[0].d > 1.2) err = 'Amber did not start within 1 s of a short (0.2 s) press — is the request latched?';
+      else {
+        for (let i = 1; i < cyc.length && !err; i++) {
+          const s = segs[i];
+          if (!s) err = 'The sequence stopped after ' + nm(segs[i - 1].p) + '.';
+          else if (s.p !== cyc[i].p) err = 'After ' + nm(segs[i - 1].p) + ' expected ' + nm(cyc[i].p) + ', but saw ' + nm(s.p) + '.';
+          else if (Math.abs(s.d - cyc[i].d) > 0.3) err = nm(s.p) + ' lasted ' + sec(s.d) + ', expected ' + sec(cyc[i].d) + '.';
+        }
+        const back = segs[cyc.length];
+        if (!err && (!back || back.p !== '00110')) err = 'After Red + Amber expected Green, but saw ' + (back ? nm(back.p) : 'nothing') + '.';
+        if (!err && segs.length > cyc.length + 1) err = 'After returning to Green the crossing ran again without a new press — clear the request.';
+      }
+      r.push({ name: 'Crossing sequence after a short press', err, trace: h.trace, watch: W.concat('I0.0') });
+      let ped = null, safe = null;
+      for (const x of h.trace) {
+        if (!!x.q['Q0.6'] === !!x.q['Q0.7'] && !ped) ped = 'At ' + sec(x.t / 1000) + ' Do Not Cross and Safe To Cross were ' + (x.q['Q0.6'] ? 'both on' : 'both off') + '.';
+        if (x.q['Q0.7'] && (!x.q['Q0.0'] || x.q['Q0.1'] || x.q['Q0.2']) && !safe) safe = 'Safe To Cross was on at ' + sec(x.t / 1000) + ' while traffic was not held on Red.';
+      }
+      r.push({ name: 'Pedestrian lights always opposite', err: ped });
+      r.push({ name: 'Safe To Cross only with traffic on Red', err: safe });
+      // extension: minimum green
+      if (!err) {
+        const h3 = new Harness(prog, board); h3.run(10000); h3.press('I0.0', 200);
+        let left = false, guard = 0;
+        while (guard++ < 4000 && !(left && h3.q('Q0.2'))) { if (!h3.q('Q0.2')) left = true; h3.run(DT); }
+        const gStart = h3.t; h3.run(300); h3.press('I0.0', 200); h3.run(14000);
+        const s3 = segments(h3.trace, ['Q0.2'], gStart);
+        const held = s3[0] && s3[0].p === '1' && s3.length > 1 ? s3[0].d : 0;
+        r.push({ name: 'Extension: 10 s minimum green', optional: true, err: (held >= 9.7 && held <= 11) ? null : 'A press straight after the crossing should be held until Green has been on for 10 s' + (held ? ' (Green lasted ' + sec(held) + ').' : '.') });
+      }
+      return r;
+    }
+  },
+  {
+    id: 'TL5', title: 'Double traffic lights with comparators', board: 'traffic',
+    allow: ['NO', 'NC', '=', 'S', 'R', 'CMP', 'TON', 'TONR'],
+    brief: `<p>Control a crossroads: North/South (Red1/Amber1/Green1) and East/West (Red2/Amber2/Green2), using <b>one timer</b> with comparators. The cycle is 20 s.</p>
+<p>Both directions must never show green together, and at every moment at least one direction must be on Red. The checker tests every scan.</p>`,
+    seq: [['N/S Green · E/W Red', 'ET 0–6 s'], ['N/S Amber · E/W Red', '6–8 s'], ['N/S Red · E/W Red+Amber', '8–10 s'], ['N/S Red · E/W Green', '10–16 s'], ['N/S Red · E/W Amber', '16–18 s'], ['N/S Red+Amber · E/W Red', '18–20 s']],
+    tests: testDouble
+  },
+  {
+    id: 'TL6', title: 'Double lights with pedestrian crossing', board: 'traffic',
+    allow: ['NO', 'NC', 'P', 'N', '=', 'S', 'R', 'CMP', 'TON', 'TOF', 'TP', 'TONR'],
+    brief: `<p>Add a pedestrian crossing to your TL5 junction. With no request the junction runs exactly as TL5, with Do Not Cross lit.</p>
+<ul><li>A press of I0.0 is latched. When the junction reaches a safe point, <b>both directions are held on Red</b> and Safe To Cross comes on for 6 s.</li>
+<li>Then Do Not Cross returns and the junction carries on its normal sequence.</li>
+<li>The request is cleared once it has been served.</li></ul>
+<p class="hint">Hint: a TONR keeps its elapsed time while IN is off — useful for pausing the junction cycle.</p>`,
+    seq: [['Junction cycle', 'as TL5'], ['Request latched', 'any time'], ['All Red + Safe To Cross', '6 s'], ['Junction resumes', '—']],
+    tests(prog, board) {
+      const r = [];
+      const h = new Harness(prog, board); h.run(45000);
+      let dnc = h.trace.every(x => x.q['Q0.6'] && !x.q['Q0.7']);
+      r.push({ name: 'No request: runs the TL5 junction sequence', err: checkCycle(segments(h.trace, SIX), DOUBLE_CYCLE, SIX_NAMES, 10), trace: h.trace, watch: SIX });
+      r.push({ name: 'No request: Do Not Cross stays on', err: dnc ? null : 'With no button press, Do Not Cross should stay on and Safe To Cross off.' });
+      const h2 = new Harness(prog, board); h2.run(3000); h2.press('I0.0', 200); h2.run(57000);
+      const st = segments(h2.trace, ['Q0.7']).filter(s => s.p === '1');
+      let err = null;
+      if (!st.length) err = 'Safe To Cross never came on after the button was pressed.';
+      else if (st[0].start > 28000) err = 'Safe To Cross took more than 25 s to come on.';
+      else if (Math.abs(st[0].d - 6) > 0.3) err = 'Safe To Cross was on for ' + sec(st[0].d) + ', expected 6 s.';
+      else if (st.length > 1) err = 'The crossing ran again without a new press — clear the request once served.';
+      else {
+        const after = h2.trace.find(x => x.t > st[0].end + 50 && (x.q['Q0.2'] || x.q['Q0.5']));
+        if (!after || after.t > st[0].end + 12000) err = 'The junction did not get going again after the crossing.';
+      }
+      r.push({ name: 'Crossing served: all red + Safe To Cross 6 s, then resume', err, trace: h2.trace, watch: SIX.concat('Q0.6', 'Q0.7', 'I0.0') });
+      let safe = null;
+      for (const x of h2.trace) {
+        if (!safe && x.q['Q0.7'] && (!x.q['Q0.0'] || !x.q['Q0.3'] || x.q['Q0.1'] || x.q['Q0.2'] || x.q['Q0.4'] || x.q['Q0.5'])) safe = 'At ' + sec(x.t / 1000) + ' Safe To Cross was on while traffic was not held on Red in both directions.';
+        if (!safe && !!x.q['Q0.6'] === !!x.q['Q0.7']) safe = 'At ' + sec(x.t / 1000) + ' Do Not Cross and Safe To Cross were ' + (x.q['Q0.6'] ? 'both on.' : 'both off.');
+      }
+      r.push({ name: 'Pedestrian safety (all red, lights opposite)', err: safe });
+      r.push({ name: 'Interlock — never both greens, one direction always on red', err: interlock(h.trace) || interlock(h2.trace) });
+      return r;
+    }
+  },
+  {
+    id: 'TL7', title: 'Fault-finding', board: 'traffic', fault: true,
+    allow: ['NO', 'NC', '=', 'S', 'R', 'CMP', 'TON', 'TONR'],
+    brief: `<p>This is a TL5 junction program that <b>used to work</b>. Your assessor has planted one fault. Run it, watch the board and use monitoring mode to find the fault, then fix it.</p>
+<ul><li>Choose a fault below. Record the symptom you saw, the cause you found and how you fixed it.</li>
+<li>The program passes when it meets the TL5 specification again.</li></ul>`,
+    seq: [['N/S Green · E/W Red', 'ET 0–6 s'], ['N/S Amber · E/W Red', '6–8 s'], ['N/S Red · E/W Red+Amber', '8–10 s'], ['N/S Red · E/W Green', '10–16 s'], ['N/S Red · E/W Amber', '16–18 s'], ['N/S Red+Amber · E/W Red', '18–20 s']],
+    tests: testDouble
+  }
+];
+
+// ===== Model answers (tutor mode) =====
+const C = (cmp, b, a = 'IEC_Timer_0_DB.ET') => ({ t: 'CMP', cmp, a, b, dtype: 'Time' });
+const NO = op => ({ t: 'NO', op }), NCc = op => ({ t: 'NC', op }), P = op => ({ t: 'P', op });
+const G = (...brs) => ({ branches: brs });
+const S1 = el => G([el]);
+const net = (groups, coils, box = null, title = '') => ({ title, comment: '', groups, coils, box });
+const coil = (type, op) => ({ type, op });
+const TON = (i, pt) => ({ type: 'TON', inst: 'IEC_Timer_' + i + '_DB', pt });
+
+function modelTL1() {
+  const tr = (from, to) => net([S1(NO(from)), S1(NO('M2.0'))], [coil('S', to), coil('R', from), coil('R', 'M2.0')]);
+  return { networks: [
+    net([S1(NO('M1.0'))], [coil('S', 'M0.0')], null, 'Start in Red'),
+    net([S1(P('I0.0'))], [coil('=', 'M2.0')], null, 'One-scan pulse per press'),
+    tr('M0.0', 'M0.1'), tr('M0.1', 'M0.2'), tr('M0.2', 'M0.3'), tr('M0.3', 'M0.0'),
+    net([G([NO('M0.0')], [NO('M0.1')])], [coil('=', 'Q0.0')], null, 'Red'),
+    net([G([NO('M0.1')], [NO('M0.3')])], [coil('=', 'Q0.1')], null, 'Amber'),
+    net([S1(NO('M0.2'))], [coil('=', 'Q0.2')], null, 'Green')],
+    mtags: { 'M0.0': 'State Red', 'M0.1': 'State Red Amber', 'M0.2': 'State Green', 'M0.3': 'State Amber', 'M2.0': 'Next pulse' } };
+}
+function modelTL2() {
+  const tr = (i, from, to, pt) => net([S1(NO(from))], [coil('S', to), coil('R', from)], TON(i, pt));
+  const m = modelTL1();
+  return { networks: [m.networks[0], tr(0, 'M0.0', 'M0.1', 'T#5S'), tr(1, 'M0.1', 'M0.2', 'T#2S'), tr(2, 'M0.2', 'M0.3', 'T#5S'), tr(3, 'M0.3', 'M0.0', 'T#2S'), ...m.networks.slice(6)], mtags: { 'M0.0': 'State Red', 'M0.1': 'State Red Amber', 'M0.2': 'State Green', 'M0.3': 'State Amber' } };
+}
+function modelTL3() {
+  return { networks: [
+    net([S1(NCc('IEC_Timer_0_DB.Q'))], [], TON(0, 'T#14S'), '14 s cycle timer'),
+    net([S1(C('<', 'T#7S'))], [coil('=', 'Q0.0')]),
+    net([G([C('>=', 'T#5S'), C('<', 'T#7S')], [C('>=', 'T#12S')])], [coil('=', 'Q0.1')]),
+    net([S1(C('>=', 'T#7S')), S1(C('<', 'T#12S'))], [coil('=', 'Q0.2')])], mtags: {} };
+}
+function modelTL4() {
+  const st = (i, from, to, pt) => net([S1(NO(from))], [coil('S', to), coil('R', from)], TON(i, pt));
+  return { networks: [
+    net([S1(NO('M1.0'))], [coil('S', 'M0.0')], null, 'Start on Green'),
+    net([S1(P('I0.0'))], [coil('S', 'M2.0')], null, 'Latch request'),
+    net([S1(NO('M0.0')), S1(NO('M2.0')), S1(NO('IEC_Timer_5_DB.Q'))], [coil('S', 'M0.1'), coil('R', 'M0.0'), coil('R', 'M2.0')], null, 'Serve request'),
+    net([S1(NO('M0.0'))], [], TON(5, 'T#10S'), 'Minimum green'),
+    st(0, 'M0.1', 'M0.2', 'T#3S'), st(1, 'M0.2', 'M0.3', 'T#2S'), st(2, 'M0.3', 'M0.4', 'T#6S'), st(3, 'M0.4', 'M0.5', 'T#2S'), st(4, 'M0.5', 'M0.0', 'T#2S'),
+    net([G([NO('M0.2')], [NO('M0.3')], [NO('M0.4')], [NO('M0.5')])], [coil('=', 'Q0.0')]),
+    net([G([NO('M0.1')], [NO('M0.5')])], [coil('=', 'Q0.1')]),
+    net([S1(NO('M0.0'))], [coil('=', 'Q0.2')]),
+    net([S1(NO('M0.3'))], [coil('=', 'Q0.7')]),
+    net([S1(NCc('M0.3'))], [coil('=', 'Q0.6')])],
+    mtags: { 'M0.0': 'Green', 'M0.1': 'Amber', 'M0.2': 'Red', 'M0.3': 'Crossing', 'M0.4': 'Red after', 'M0.5': 'Red Amber', 'M2.0': 'Request' } };
+}
+function modelTL5() {
+  return { networks: [
+    net([S1(NCc('IEC_Timer_0_DB.Q'))], [], TON(0, 'T#20S'), '20 s junction cycle'),
+    net([S1(C('<', 'T#6S'))], [coil('=', 'Q0.2')], null, 'N/S Green'),
+    net([G([C('>=', 'T#6S'), C('<', 'T#8S')], [C('>=', 'T#18S')])], [coil('=', 'Q0.1')], null, 'N/S Amber'),
+    net([S1(C('>=', 'T#8S'))], [coil('=', 'Q0.0')], null, 'N/S Red'),
+    net([G([C('<', 'T#10S')], [C('>=', 'T#18S')])], [coil('=', 'Q0.3')], null, 'E/W Red'),
+    net([G([C('>=', 'T#8S'), C('<', 'T#10S')], [C('>=', 'T#16S'), C('<', 'T#18S')])], [coil('=', 'Q0.4')], null, 'E/W Amber'),
+    net([S1(C('>=', 'T#10S')), S1(C('<', 'T#16S'))], [coil('=', 'Q0.5')], null, 'E/W Green')], mtags: {} };
+}
+function modelTL6() {
+  const m = modelTL5();
+  m.networks[0] = net([S1(NCc('M0.0'))], [], { type: 'TONR', inst: 'IEC_Timer_0_DB', pt: 'T#20S', r: 'IEC_Timer_0_DB.Q' }, 'Junction cycle (pauses while crossing)');
+  m.networks[2].groups.push(S1(NCc('M0.0')));
+  m.networks.splice(1, 0,
+    net([S1(NO('I0.0'))], [coil('S', 'M2.0')], null, 'Latch request'),
+    net([S1(NO('M2.0')), S1(C('>=', 'T#16S')), S1(C('<', 'T#18S'))], [coil('S', 'M2.1')], null, 'Request accepted during E/W amber'),
+    net([S1(NO('M2.1')), S1(C('>=', 'T#18S'))], [coil('S', 'M0.0'), coil('R', 'M2.1')], null, 'Start crossing at the safe point'),
+    net([S1(NO('M0.0'))], [coil('R', 'M0.0'), coil('R', 'M2.0')], TON(1, 'T#6S'), 'Crossing time'));
+  m.networks.push(net([S1(NO('M0.0'))], [coil('=', 'Q0.7')], null, 'Safe To Cross'), net([S1(NCc('M0.0'))], [coil('=', 'Q0.6')], null, 'Do Not Cross'));
+  m.mtags = { 'M0.0': 'Crossing', 'M2.0': 'Request', 'M2.1': 'Request accepted' };
+  return m;
+}
+const FAULTS = [
+  { name: 'Fault A', make() { const m = modelTL5(); m.networks[1].groups[0].branches[0][0].b = 'T#11S'; return m; } },
+  { name: 'Fault B', make() { const m = modelTL5(); m.networks[5].coils[0].op = 'Q0.1'; return m; } },
+  { name: 'Fault C', make() { const m = modelTL5(); m.networks[0].groups[0].branches[0][0].t = 'NO'; return m; } }];
+const MODELS = { TL1: modelTL1, TL2: modelTL2, TL3: modelTL3, TL4: modelTL4, TL5: modelTL5, TL6: modelTL6, TL7: modelTL5 };
+
+if (typeof module !== 'undefined') module.exports = { PLC, Harness, SCENARIOS, MODELS, FAULTS, BOARDS, problems, parseTime, fmtTime };
+
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const store = {
+  get(k) { try { return JSON.parse(localStorage.getItem('plcgym-cyc.' + k)); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem('plcgym-cyc.' + k, JSON.stringify(v)); } catch (e) { } }
+};
+const TUTOR = location.hash === '#tutor';
+const CONTACTS = ['NO', 'NC', 'P', 'N', 'CMP'], COILS = ['=', 'S', 'R'], BOXES = ['TON', 'TOF', 'TP', 'TONR', 'CTU', 'CTD', 'CTUD'];
+const CNAME = { NO: '–| |–  Normally open', NC: '–|/|–  Normally closed', P: '–|P|–  Positive edge', N: '–|N|–  Negative edge', CMP: 'Comparator' };
+const CSHORT = { NO: '| |', NC: '|/|', P: '|P|', N: '|N|', CMP: 'CMP' };
+
+let scen, board, prog, plc = null, running = false, speed = 1, undoStack = [], sel = null;
+const inputs = {};
+let passed = store.get('passed') || {};
+
+function starter(id) {
+  if (id === 'TL1') return { networks: [{ title: 'Start in Red', comment: '', groups: [{ branches: [[{ t: 'NO', op: 'M1.0' }]] }], coils: [{ type: 'S', op: 'M0.0' }], box: null }], mtags: { 'M0.0': 'State Red' } };
+  if (scen && scen.fault) return FAULTS[0].make();
+  return { networks: [], mtags: {} };
+}
+function save() { store.set('prog.' + scen.id, prog); }
+function pushUndo() { undoStack.push(JSON.stringify(prog)); if (undoStack.length > 60) undoStack.shift(); }
+function mutate(fn) { pushUndo(); fn(); save(); renderNets(); renderTags(); }
+function setProg(p) { pushUndo(); prog = p; prog.mtags = prog.mtags || {}; save(); restartIfRunning(); renderNets(); renderTags(); }
+function restartIfRunning() { if (running) plc = new PLC(prog); }
+
+// ---------- operands ----------
+function tagOf(op) {
+  if (!op) return '';
+  const io = board.inputs.concat(board.outputs).find(x => x.addr === op);
+  if (io) return io.name;
+  if (SYS[op]) return SYS[op];
+  return (prog.mtags || {})[op] || '';
+}
+function opLines(op) {
+  if (!op) return ['<??.?>', ''];
+  if (isMember(op)) { const [n, m] = op.split('.'); return ['"' + n + '"', '.' + m]; }
+  const t = tagOf(op); return ['%' + op, t ? '"' + t + '"' : ''];
+}
+function shortOp(op) { if (!op) return '—'; if (isMember(op)) return op.replace('IEC_Timer_', 'T').replace('IEC_Counter_', 'C').replace('_DB', ''); return '%' + op + (tagOf(op) ? ' ' + tagOf(op) : ''); }
+function instList() { return prog.networks.filter(n => n.box).map(n => n.box); }
+function mList() { const r = []; for (const b of [0, 2, 3]) for (let i = 0; i < 8; i++) r.push('M' + b + '.' + i); return r; }
+function bitOptions(cur, mode) { // mode: contact | coil | pin
+  const grp = (label, items) => items.length ? `<optgroup label="${label}">${items.map(([v, t]) => `<option value="${v}"${v === cur ? ' selected' : ''}>${esc(t)}</option>`).join('')}</optgroup>` : '';
+  let h = mode === 'pin' ? `<option value=""${!cur ? ' selected' : ''}>(not connected)</option>` : (!cur ? '<option value="" selected disabled>Choose an address…</option>' : '');
+  if (mode !== 'coil') h += grp('Inputs', board.inputs.map(i => [i.addr, '%' + i.addr + '  ' + i.name]));
+  h += grp('Outputs', board.outputs.map(o => [o.addr, '%' + o.addr + '  ' + o.name]));
+  h += grp('Memory bits', mList().map(m => [m, '%' + m + (prog.mtags[m] ? '  ' + prog.mtags[m] : '')]));
+  if (mode !== 'coil') {
+    h += grp('System memory', Object.entries(SYS).map(([a, n]) => [a, '%' + a + '  ' + n]));
+    const mem = [];
+    for (const b of instList()) (BOX_KIND[b.type] === 'T' ? ['Q'] : ['QU', 'QD']).forEach(m => mem.push([b.inst + '.' + m, '"' + b.inst + '".' + m]));
+    h += grp('Timer / counter bits', mem);
+  }
+  const all = h.includes(`value="${cur}"`);
+  if (cur && !all) h += `<option value="${esc(cur)}" selected>${esc(cur)}</option>`;
+  return h;
+}
+function nextInst(kind) {
+  const pre = kind === 'T' ? 'IEC_Timer_' : 'IEC_Counter_';
+  const used = new Set(instList().map(b => b.inst));
+  let i = 0; while (used.has(pre + i + '_DB')) i++;
+  return pre + i + '_DB';
+}
+const allowC = () => CONTACTS.filter(c => scen.allow.includes(c));
+const allowCoil = () => COILS.filter(c => scen.allow.includes(c));
+const allowBox = () => BOXES.filter(c => scen.allow.includes(c));
+const newEl = () => allowC()[0] === 'CMP' ? { t: 'CMP', cmp: '>=', a: '', b: 'T#0S' } : { t: allowC()[0] || 'NO', op: '' };
+
+// ---------- ladder rendering ----------
+const CW = 118, CMPW = 150, RH = 88, SG = 30, JW = 12, Y0 = 56, RAIL = 12, BW = 132;
+const ew = el => el.t === 'CMP' ? CMPW : CW;
+function L(x1, y1, x2, y2, p) {
+  if (!running || p === undefined) return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="var(--wire)" stroke-width="1.6"/>`;
+  return p ? `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="var(--flow)" stroke-width="3"/>`
+    : `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="var(--noflow)" stroke-width="1.6" stroke-dasharray="5 4"/>`;
+}
+const T = (x, y, s, cls = '', anchor = 'middle', fill = 'var(--ink)', size = 11) => `<text x="${x}" y="${y}" text-anchor="${anchor}" font-size="${size}" fill="${fill}" class="${cls}" font-family="IBM Plex Mono,monospace">${esc(s)}</text>`;
+const slot = (cx, cy, k, title) => `<g class="slot" data-k="${k}" tabindex="0" role="button" aria-label="${title}"><title>${title}</title><circle cx="${cx}" cy="${cy}" r="9" stroke-width="1.5"/><path d="M${cx - 4} ${cy}h8M${cx} ${cy - 4}v8" stroke="var(--teal)" stroke-width="1.8"/></g>`;
+function drawEl(el, x, y, k, mon) {
+  const w = ew(el), cx = x + w / 2, m = mon.get(el) || {};
+  const pIn = running ? m.in : undefined, pOut = running ? m.out : undefined;
+  const on = running && m.c, col = on ? 'var(--flow)' : 'var(--wire)';
+  let s = `<g class="el${sel === k ? ' sel' : ''}" data-k="${k}" tabindex="0" role="button"><rect class="hit" x="${x + 4}" y="${y - 50}" width="${w - 8}" height="72" rx="7" fill="transparent" stroke="transparent"/>`;
+  if (el.t === 'CMP') {
+    s += L(x, y, cx - 30, y, pIn) + L(cx + 30, y, x + w, y, pOut);
+    s += `<rect x="${cx - 30}" y="${y - 17}" width="60" height="34" rx="3" fill="${on ? 'rgb(22 163 74 / .15)' : 'var(--panel)'}" stroke="${col}" stroke-width="1.5"/>`;
+    s += T(cx, y + 1, el.cmp, '', 'middle', col, 14) + T(cx, y + 13, /\.ET$/.test(el.a) ? 'Time' : 'Int', '', 'middle', 'var(--mute)', 9);
+    const [a1, a2] = opLines(el.a);
+    s += T(cx, y - 37, el.a ? a1 : '<??.?>', '', 'middle', el.a ? 'var(--teal)' : 'var(--bad)', 10.5) + T(cx, y - 24, a2, '', 'middle', 'var(--ink)', 10.5);
+    s += T(cx, y + 32, el.b, '', 'middle', 'var(--ink)', 11);
+  } else {
+    s += L(x, y, cx - 7, y, pIn) + L(cx + 7, y, x + w, y, pOut);
+    s += `<path d="M${cx - 7} ${y - 13}v26M${cx + 7} ${y - 13}v26" stroke="${col}" stroke-width="2.4"/>`;
+    if (el.t === 'NC') s += `<path d="M${cx - 11} ${y + 11}L${cx + 11} ${y - 11}" stroke="${col}" stroke-width="1.8"/>`;
+    if (el.t === 'P' || el.t === 'N') s += T(cx, y + 4, el.t, '', 'middle', col, 12);
+    const [a1, a2] = opLines(el.op);
+    s += T(cx, y - 34, a1, '', 'middle', el.op ? 'var(--teal)' : 'var(--bad)', 10.5) + T(cx, y - 21, a2, '', 'middle', 'var(--ink)', 10.5);
+  }
+  return s + '</g>';
+}
+function drawCoil(c, cx, y, k, p) {
+  const col = running && p ? 'var(--flow)' : 'var(--wire)';
+  const [a1, a2] = opLines(c.op);
+  return `<g class="el${sel === k ? ' sel' : ''}" data-k="${k}" tabindex="0" role="button"><rect class="hit" x="${cx - 56}" y="${y - 50}" width="112" height="72" rx="7" fill="transparent" stroke="transparent"/>
+<path d="M${cx - 8} ${y - 13}Q${cx - 16} ${y} ${cx - 8} ${y + 13}M${cx + 8} ${y - 13}Q${cx + 16} ${y} ${cx + 8} ${y + 13}" fill="none" stroke="${col}" stroke-width="2.2"/>
+${c.type !== '=' ? T(cx, y + 4, c.type, '', 'middle', col, 12) : ''}${L(cx + 14, y, cx + 30, y, running ? p : undefined)}
+${T(cx, y - 34, a1, '', 'middle', c.op ? 'var(--teal)' : 'var(--bad)', 10.5)}${T(cx, y - 21, a2, '', 'middle', 'var(--ink)', 10.5)}</g>`;
+}
+function boxPins(b) {
+  switch (b.type) {
+    case 'TONR': return { l: [['IN'], ['R', b.r], ['PT', b.pt]], r: [['Q'], ['ET']] };
+    case 'CTU': return { l: [['CU'], ['R', b.r], ['PV', b.pv]], r: [['Q'], ['CV']] };
+    case 'CTD': return { l: [['CD'], ['LD', b.ld], ['PV', b.pv]], r: [['Q'], ['CV']] };
+    case 'CTUD': return { l: [['CU'], ['CD', b.cd], ['R', b.r], ['LD', b.ld], ['PV', b.pv]], r: [['QU'], ['QD'], ['CV']] };
+    default: return { l: [['IN'], ['PT', b.pt]], r: [['Q'], ['ET']] };
+  }
+}
+function drawBox(b, bx, y, k, pIn, pOut) {
+  const pins = boxPins(b), rows = Math.max(pins.l.length, pins.r.length), h = 30 + rows * 22, top = y - 26;
+  const inst = plc && plc.inst[b.inst];
+  let s = `<g class="el${sel === k ? ' sel' : ''}" data-k="${k}" tabindex="0" role="button"><rect class="hit" x="${bx - 60}" y="${top - 30}" width="${BW + 120}" height="${h + 36}" rx="7" fill="transparent" stroke="transparent"/>`;
+  s += T(bx + BW / 2, top - 8, '"' + b.inst + '"', '', 'middle', 'var(--teal)', 10.5);
+  s += `<rect x="${bx}" y="${top}" width="${BW}" height="${h}" rx="3" fill="var(--panel)" stroke="var(--wire)" stroke-width="1.4"/>`;
+  s += T(bx + BW / 2, top + 16, b.type + (BOX_KIND[b.type] === 'T' ? '  Time' : '  Int'), '', 'middle', 'var(--ink)', 12);
+  pins.l.forEach(([n, v], i) => {
+    const py = y + i * 22 + (i ? 4 : 0);
+    s += T(bx + 6, py + 4, n, '', 'start', 'var(--ink)', 10.5);
+    if (i) { s += `<line x1="${bx - 10}" y1="${py}" x2="${bx}" y2="${py}" stroke="var(--wire)"/>`; s += T(bx - 13, py + 4, v ? (n === 'PT' || n === 'PV' ? v : shortOp(v)) : '…', '', 'end', v ? 'var(--ink)' : 'var(--mute)', 10.5); }
+  });
+  pins.r.forEach(([n], i) => {
+    const py = y + i * 22 + (i ? 4 : 0);
+    s += T(bx + BW - 6, py + 4, n, '', 'end', 'var(--ink)', 10.5);
+    if (i && running && inst) {
+      const v = n === 'ET' ? fmtTime(inst.ET) : n === 'CV' ? inst.CV : (inst[n] ? 'TRUE' : 'FALSE');
+      s += T(bx + BW + 8, py + 4, v, '', 'start', 'var(--flow)', 10.5);
+    }
+  });
+  s += L(bx - 22, y, bx, y, pIn) + L(bx + BW, y, bx + BW + 22, y, pOut);
+  return s + '</g>';
+}
+function buildNet(n, ni) {
+  const mon = plc && running ? plc.mon : new Map();
+  let s = '', x = RAIL, rows = 1;
+  const pIn0 = running ? true : undefined;
+  let pPrev = pIn0;
+  for (let gi = 0; gi <= n.groups.length; gi++) {
+    s += L(x, Y0, x + SG, Y0, pPrev) + slot(x + SG / 2, Y0, 'ins:' + ni + ':' + gi, 'Insert contact');
+    x += SG;
+    if (gi === n.groups.length) break;
+    const g = n.groups[gi], gm = mon.get(g) || {}, nb = g.branches.length, multi = nb > 1;
+    rows = Math.max(rows, nb);
+    const lens = g.branches.map(b => b.reduce((a, e) => a + ew(e), 0));
+    const inner = Math.max(...lens, 0) + (multi ? SG : 0);
+    const xL = x + (multi ? JW : 0), xR = xL + inner;
+    if (multi) s += L(x, Y0, xL, Y0, running ? gm.in : undefined);
+    g.branches.forEach((br, bi) => {
+      const y = Y0 + bi * RH; let ex = xL;
+      br.forEach((el, ei) => { s += drawEl(el, ex, y, `el:${ni}:${gi}:${bi}:${ei}`, mon); ex += ew(el); });
+      if (multi) {
+        const bo = running ? mon.get(br) : undefined;
+        s += L(ex, y, xR, y, bo) + slot(xR - SG / 2, y, `app:${ni}:${gi}:${bi}`, 'Add contact in series on this branch');
+      }
+    });
+    if (multi) {
+      s += L(xL, Y0, xL, Y0 + (nb - 1) * RH, running ? gm.in : undefined) + L(xR, Y0, xR, Y0 + (nb - 1) * RH, running ? gm.out : undefined);
+      s += L(xR, Y0, xR + JW, Y0, running ? gm.out : undefined);
+    }
+    x = xR + (multi ? JW : 0);
+    pPrev = running ? gm.out : undefined;
+  }
+  const rlo = running ? mon.get(n) : undefined;
+  let src = x, cp = rlo, boxRows = 0;
+  if (n.box) {
+    const bx = x + 70, bm = mon.get(n.box) || {};
+    s += L(x, Y0, bx - 22, Y0, rlo) + drawBox(n.box, bx, Y0, 'box:' + ni, rlo, running ? bm.out : undefined);
+    src = bx + BW + 22; cp = running ? bm.out : undefined;
+    const pins = boxPins(n.box); boxRows = Math.max(pins.l.length, pins.r.length);
+  }
+  const avail = ($('nets').clientWidth || 700) - 4, j = Math.max(src + 30, avail - 150, 360), cx = j + 80, nc = n.coils.length;
+  s += L(src, Y0, j, Y0, cp);
+  n.coils.forEach((c, ci) => {
+    const y = Y0 + ci * RH;
+    s += L(j, y, cx - 12, y, cp) + drawCoil(c, cx, y, `coil:${ni}:${ci}`, cp);
+  });
+  if (nc > 1) s += L(j, Y0, j, Y0 + (nc - 1) * RH, cp);
+  const sy = nc ? Y0 + (nc - 1) * RH + 46 : Y0;
+  if (!nc) s += L(j, Y0, cx - 12, Y0, cp);
+  if (nc) s += `<path d="M${j} ${Y0 + (nc - 1) * RH}V${sy}H${cx - 10}" fill="none" stroke="var(--line)" stroke-dasharray="3 3"/>`;
+  s += slot(nc ? cx : cx, sy, 'addcoil:' + ni, 'Add coil');
+  const W = cx + 66, H = Math.max(Y0 + (rows - 1) * RH + 44, sy + 22, Y0 + boxRows * 22 + 24);
+  return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><line x1="${RAIL}" y1="8" x2="${RAIL}" y2="${H - 8}" stroke="var(--wire)" stroke-width="3"/>${s}</svg>`;
+}
+function renderNets() {
+  const box = $('nets');
+  if (!prog.networks.length) { box.innerHTML = `<div class="empty"><p>No networks yet.</p><button class="btn pri" data-a="addnet">+ Add your first network</button></div>`; return; }
+  const ab = allowBox();
+  box.innerHTML = prog.networks.map((n, ni) => `<div class="net"><div class="nethead"><b>Network ${ni + 1}:</b>
+<input type="text" data-title="${ni}" value="${esc(n.title)}" placeholder="Title / comment" aria-label="Network ${ni + 1} title">
+${!n.box && ab.length ? `<select data-addbox="${ni}" aria-label="Insert a box"><option value="">+ Box…</option>${ab.map(b => `<option>${b}</option>`).join('')}</select>` : ''}
+<button class="btn sm" data-a="up" data-n="${ni}" aria-label="Move up"${ni ? '' : ' disabled'}>↑</button><button class="btn sm" data-a="down" data-n="${ni}" aria-label="Move down"${ni < prog.networks.length - 1 ? '' : ' disabled'}>↓</button>
+<button class="btn sm" data-a="dup" data-n="${ni}">Copy</button><button class="btn sm" data-a="del" data-n="${ni}">Delete</button></div>
+<div class="ladder" data-ladder="${ni}">${buildNet(n, ni)}</div></div>`).join('');
+}
+function refreshLadders() {
+  document.querySelectorAll('[data-ladder]').forEach(d => { const ni = +d.dataset.ladder; if (prog.networks[ni]) d.innerHTML = buildNet(prog.networks[ni], ni); });
+}
+
+// ---------- popover editor ----------
+const pop = $('pop');
+function closePop() { pop.style.display = 'none'; sel = null; refreshLadders(); }
+function placePop(anchor) {
+  const r = anchor.getBoundingClientRect();
+  pop.style.display = 'block';
+  const w = pop.offsetWidth, h = pop.offsetHeight;
+  let left = Math.min(Math.max(8, r.left + window.scrollX), window.scrollX + document.documentElement.clientWidth - w - 8);
+  let top = r.bottom + window.scrollY + 6;
+  if (r.bottom + h + 12 > window.innerHeight && r.top - h - 6 > 0) top = r.top + window.scrollY - h - 6;
+  pop.style.left = left + 'px'; pop.style.top = top + 'px';
+}
+function getRef(k) {
+  const p = k.split(':'), ni = +p[1], n = prog.networks[ni];
+  if (p[0] === 'el') { const [gi, bi, ei] = p.slice(2).map(Number); return { n, ni, gi, bi, ei, g: n.groups[gi], br: n.groups[gi].branches[bi], el: n.groups[gi].branches[bi][ei] }; }
+  if (p[0] === 'coil') return { n, ni, ci: +p[2], c: n.coils[+p[2]] };
+  return { n, ni };
+}
+function openKey(k) {
+  const a = document.querySelector(`[data-k="${k}"]`);
+  sel = k; refreshLadders();
+  const anchor = document.querySelector(`[data-k="${k}"]`) || a;
+  const kind = k.split(':')[0];
+  if (kind === 'el') popEl(k); else if (kind === 'coil') popCoil(k); else if (kind === 'box') popBox(k);
+  placePop(anchor);
+  const f = pop.querySelector('select,input'); if (f) f.focus({ preventScroll: true });
+}
+function segBtns(list, cur, name, label) { return `<div class="seg" role="group" aria-label="${label}">${list.map(t => `<button type="button" data-${name}="${t}" aria-pressed="${t === cur}">${esc(CSHORT[t] || t)}</button>`).join('')}</div>`; }
+function mTagField(op) { return /^M\d+\.\d$/.test(op || '') && !SYS[op] ? `<label for="pTag">Tag name for %${op}</label><input type="text" id="pTag" value="${esc(prog.mtags[op] || '')}" placeholder="e.g. State Red">` : ''; }
+function wireTag(op) { const t = $('pTag'); if (t) t.onchange = () => mutate(() => { const v = t.value.trim().slice(0, 24); if (v) prog.mtags[op] = v; else delete prog.mtags[op]; }); }
+function popEl(k) {
+  const r = getRef(k), el = r.el;
+  let h = `<label>Instruction</label>${segBtns(allowC(), el.t, 'ct', 'Instruction type')}<p class="small" style="margin:4px 0 0">${esc(CNAME[el.t] || '')}</p>`;
+  if (el.t === 'CMP') {
+    const ms = instList().map(b => b.inst + '.' + (BOX_KIND[b.type] === 'T' ? 'ET' : 'CV'));
+    h += `<label for="pCmp">Comparison</label><select id="pCmp">${['==', '<>', '>=', '<=', '>', '<'].map(o => `<option${o === el.cmp ? ' selected' : ''}>${o}</option>`).join('')}</select>
+<label for="pA">IN1 (value to compare)</label><select id="pA">${el.a ? '' : '<option value="" selected disabled>Choose…</option>'}${ms.map(m => `<option value="${m}"${m === el.a ? ' selected' : ''}>"${m.replace('.', '".')}</option>`).join('')}</select>
+${ms.length ? '' : '<p class="small">Add a timer or counter box first.</p>'}
+<label for="pB">IN2 (constant)</label><input type="text" id="pB" class="mono" value="${esc(el.b)}" placeholder="T#5S">`;
+  } else {
+    h += `<label for="pOp">Address</label><select id="pOp">${bitOptions(el.op, 'contact')}</select>${mTagField(el.op)}`;
+  }
+  h += `<div class="row"><button class="btn sm" id="pOr">OR branch</button><button class="btn sm" id="pSer">Series after</button><button class="btn sm" id="pDel">Delete</button><button class="btn sm" id="pOk" style="margin-left:auto">Done</button></div>`;
+  pop.innerHTML = h;
+  pop.querySelectorAll('[data-ct]').forEach(b => b.onclick = () => {
+    const t = b.dataset.ct; if (t === el.t) return;
+    mutate(() => { if (t === 'CMP') { r.br[r.ei] = { t: 'CMP', cmp: '>=', a: '', b: 'T#0S' }; } else if (el.t === 'CMP') r.br[r.ei] = { t, op: '' }; else el.t = t; });
+    openKey(k);
+  });
+  if (el.t === 'CMP') {
+    $('pCmp').onchange = e => mutate(() => el.cmp = e.target.value);
+    $('pA').onchange = e => { mutate(() => { el.a = e.target.value; el.b = /\.ET$/.test(el.a) ? (parseTime(el.b) != null ? el.b : 'T#5S') : (/^-?\d+$/.test(el.b) ? el.b : '5'); }); openKey(k); };
+    $('pB').onchange = e => mutate(() => { let v = e.target.value.trim().toUpperCase(); if (/\.ET$/.test(el.a) && /^\d+(\.\d+)?$/.test(v)) v = 'T#' + v + 'S'; el.b = v; });
+  } else {
+    $('pOp').onchange = e => { mutate(() => el.op = e.target.value); openKey(k); };
+    wireTag(el.op);
+  }
+  $('pOr').onclick = () => { mutate(() => r.g.branches.push([newEl()])); openKey(`el:${r.ni}:${r.gi}:${r.g.branches.length - 1}:0`); };
+  $('pSer').onclick = () => {
+    if (r.g.branches.length === 1) { mutate(() => r.n.groups.splice(r.gi + 1, 0, { branches: [[newEl()]] })); openKey(`el:${r.ni}:${r.gi + 1}:0:0`); }
+    else { mutate(() => r.br.splice(r.ei + 1, 0, newEl())); openKey(`el:${r.ni}:${r.gi}:${r.bi}:${r.ei + 1}`); }
+  };
+  $('pDel').onclick = () => { mutate(() => { r.br.splice(r.ei, 1); if (!r.br.length) r.g.branches.splice(r.bi, 1); if (!r.g.branches.length) r.n.groups.splice(r.gi, 1); }); closePop(); };
+  $('pOk').onclick = closePop;
+}
+function popCoil(k) {
+  const r = getRef(k), c = r.c;
+  pop.innerHTML = `<label>Coil</label>${segBtns(allowCoil(), c.type, 'co', 'Coil type')}<p class="small" style="margin:4px 0 0">${{ '=': 'Assign: output follows the rung', S: 'Set: latches the bit on', R: 'Reset: turns the bit off' }[c.type]}</p>
+<label for="pOp">Address</label><select id="pOp">${bitOptions(c.op, 'coil')}</select>${mTagField(c.op)}
+<div class="row"><button class="btn sm" id="pDel">Delete</button><button class="btn sm" id="pOk" style="margin-left:auto">Done</button></div>`;
+  pop.querySelectorAll('[data-co]').forEach(b => b.onclick = () => { mutate(() => c.type = b.dataset.co); openKey(k); });
+  $('pOp').onchange = e => { mutate(() => c.op = e.target.value); openKey(k); };
+  wireTag(c.op);
+  $('pDel').onclick = () => { mutate(() => r.n.coils.splice(r.ci, 1)); closePop(); };
+  $('pOk').onclick = closePop;
+}
+function popBox(k) {
+  const r = getRef(k), b = r.n.box, kind = BOX_KIND[b.type];
+  const same = allowBox().filter(t => BOX_KIND[t] === kind);
+  const pins = boxPins(b).l.slice(1).filter(p => !['PT', 'PV'].includes(p[0]));
+  pop.innerHTML = `<label>Block <span class="mono">"${esc(b.inst)}"</span></label>${segBtns(same, b.type, 'bt', 'Block type')}
+${kind === 'T' ? `<label for="pPT">PT — preset time</label><input type="text" id="pPT" class="mono" value="${esc(b.pt)}" placeholder="T#5S">`
+      : `<label for="pPV">PV — preset value</label><input type="text" id="pPV" class="mono" inputmode="numeric" value="${esc(b.pv)}" placeholder="10">`}
+${pins.map(([n]) => `<label for="pin${n}">${n} input</label><select id="pin${n}" data-pin="${n.toLowerCase()}">${bitOptions(b[n.toLowerCase()] || '', 'pin')}</select>`).join('')}
+<p class="small">${{ TON: 'Q turns on when IN has been on for PT.', TOF: 'Q stays on for PT after IN turns off.', TP: 'A rising edge on IN gives a pulse of length PT.', TONR: 'Like TON but keeps ET when IN turns off. R clears it.', CTU: 'Counts up on each rising edge of CU. Q when CV ≥ PV.', CTD: 'LD loads PV. Counts down on CD. Q when CV ≤ 0.', CTUD: 'CU counts up, CD counts down. QU when CV ≥ PV, QD when CV ≤ 0.' }[b.type]}</p>
+<div class="row"><button class="btn sm" id="pDel">Delete box</button><button class="btn sm" id="pOk" style="margin-left:auto">Done</button></div>`;
+  pop.querySelectorAll('[data-bt]').forEach(x => x.onclick = () => { mutate(() => b.type = x.dataset.bt); openKey(k); });
+  if ($('pPT')) $('pPT').onchange = e => mutate(() => { let v = e.target.value.trim().toUpperCase(); if (/^\d+(\.\d+)?$/.test(v)) v = 'T#' + v + 'S'; b.pt = v; });
+  if ($('pPV')) $('pPV').onchange = e => mutate(() => b.pv = e.target.value.trim());
+  pop.querySelectorAll('[data-pin]').forEach(s => s.onchange = () => mutate(() => b[s.dataset.pin] = s.value));
+  $('pDel').onclick = () => { mutate(() => r.n.box = null); closePop(); };
+  $('pOk').onclick = closePop;
+}
+
+// ---------- events: editor ----------
+$('nets').addEventListener('click', e => {
+  const a = e.target.closest('[data-a]');
+  if (a) {
+    const ni = +a.dataset.n, act = a.dataset.a, N = prog.networks;
+    if (act === 'addnet') addNet();
+    if (act === 'up') mutate(() => [N[ni - 1], N[ni]] = [N[ni], N[ni - 1]]);
+    if (act === 'down') mutate(() => [N[ni + 1], N[ni]] = [N[ni], N[ni + 1]]);
+    if (act === 'del') mutate(() => N.splice(ni, 1));
+    if (act === 'dup') mutate(() => { const c = JSON.parse(JSON.stringify(N[ni])); if (c.box) c.box.inst = nextInst(BOX_KIND[c.box.type]); N.splice(ni + 1, 0, c); });
+    return;
+  }
+});
+let openedAt = 0;
+$('nets').addEventListener('pointerdown', e => {
+  const g = e.target.closest('[data-k]'); if (!g || e.button > 0) return;
+  e.preventDefault(); openedAt = performance.now(); activate(g.dataset.k);
+});
+$('nets').addEventListener('keydown', e => { const g = e.target.closest('[data-k]'); if (g && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); activate(g.dataset.k); } });
+function activate(k) {
+  const p = k.split(':'), ni = +p[1], n = prog.networks[ni];
+  if (p[0] === 'ins') { const gi = +p[2]; mutate(() => n.groups.splice(gi, 0, { branches: [[newEl()]] })); openKey(`el:${ni}:${gi}:0:0`); }
+  else if (p[0] === 'app') { const [gi, bi] = [+p[2], +p[3]]; mutate(() => n.groups[gi].branches[bi].push(newEl())); openKey(`el:${ni}:${gi}:${bi}:${n.groups[gi].branches[bi].length - 1}`); }
+  else if (p[0] === 'addcoil') { mutate(() => n.coils.push({ type: allowCoil()[0] || '=', op: '' })); openKey(`coil:${ni}:${n.coils.length - 1}`); }
+  else openKey(k);
+}
+$('nets').addEventListener('change', e => {
+  const t = e.target;
+  if (t.dataset.title !== undefined) mutate(() => prog.networks[+t.dataset.title].title = t.value.slice(0, 80));
+  if (t.dataset.addbox !== undefined && t.value) {
+    const ni = +t.dataset.addbox, type = t.value, kind = BOX_KIND[type];
+    mutate(() => prog.networks[ni].box = kind === 'T' ? { type, inst: nextInst('T'), pt: 'T#5S', r: '' } : { type, inst: nextInst('C'), pv: '10', r: '', ld: '', cd: '' });
+    openKey('box:' + ni);
+  }
+});
+document.addEventListener('click', e => { if (performance.now() - openedAt < 500) return; if (pop.style.display === 'block' && !pop.contains(e.target) && !e.target.closest('[data-k]')) closePop(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && pop.style.display === 'block') closePop(); });
+function addNet() { mutate(() => prog.networks.push({ title: '', comment: '', groups: [], coils: [], box: null })); }
+$('addNet').onclick = addNet;
+$('undoBtn').onclick = () => { if (!undoStack.length) return; prog = JSON.parse(undoStack.pop()); save(); restartIfRunning(); closePop(); renderNets(); renderTags(); };
+$('clearBtn').onclick = () => { if (!prog.networks.length) return; setProg({ networks: [], mtags: {} }); };
+$('copyFrom').onchange = e => {
+  const v = e.target.value; e.target.value = '';
+  if (v === 'model') setProg(MODELS[scen.id]());
+  else if (v === 'starter') setProg(starter(scen.id));
+  else if (v) { const p = store.get('prog.' + v); if (p) setProg(JSON.parse(JSON.stringify(p))); }
+};
+function renderCopyFrom() {
+  const others = SCENARIOS.filter(s => s.id !== scen.id && store.get('prog.' + s.id) && (store.get('prog.' + s.id).networks || []).length);
+  $('copyFrom').innerHTML = `<option value="">Start from…</option>${others.map(s => `<option value="${s.id}">My ${s.id} program</option>`).join('')}<option value="starter">Blank / starter</option>${TUTOR ? '<option value="model">Model answer (tutor)</option>' : ''}`;
+}
+
+// ---------- run / stop ----------
+function showErrs(list) { $('errs').innerHTML = list.length ? `<div class="errs"><b>Compile: ${list.length} error${list.length > 1 ? 's' : ''}</b><ul>${list.slice(0, 8).map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''; }
+function setRun(on) {
+  if (on) { const errs = problems(prog, board); showErrs(errs); if (errs.length) return; plc = new PLC(prog); }
+  running = on;
+  $('runBtn').textContent = on ? '■ Stop' : '▶ Run'; $('runBtn').className = 'btn ' + (on ? 'stop' : 'run');
+  refreshLadders(); updateLive();
+}
+$('runBtn').onclick = () => setRun(!running);
+$('restartBtn').onclick = () => { if (running) { plc = new PLC(prog); } else setRun(true); };
+$('speed').onchange = e => speed = +e.target.value;
+
+// ---------- board ----------
+function ledColors(c) { return { red: ['#ff3b30', '#4a1512'], amber: ['#ffb000', '#4a3510'], green: ['#2bd96b', '#123d22'] }[c]; }
+function renderBoard() {
+  const o = Object.fromEntries(board.outputs.map(x => [x.addr, x]));
+  const led = (a, x, y, lab, labSide = 'right') => {
+    const [on, off] = ledColors(o[a].col);
+    return `<g><circle id="led-${a.replace('.', '_')}" cx="${x}" cy="${y}" r="13" fill="${off}" stroke="#0b2a12" stroke-width="2" data-on="${on}" data-off="${off}"/>
+<circle cx="${x - 4}" cy="${y - 4}" r="3.5" fill="#fff" opacity=".35"/>
+<text x="${labSide === 'right' ? x + 22 : x}" y="${labSide === 'right' ? y + 4 : y + 28}" font-size="11" fill="var(--silk)" text-anchor="${labSide === 'right' ? 'start' : 'middle'}" font-family="IBM Plex Mono,monospace">${lab}</text>
+<text x="${x}" y="${y - 19}" font-size="9" fill="#cfe9d2" text-anchor="middle" font-family="IBM Plex Mono,monospace">%${a}</text></g>`;
+  };
+  const sect = (x, y, w, h, t, size = 12) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="var(--silk)" stroke-width="1.2"/><text x="${x + w / 2}" y="${y - 6}" font-size="${size}" fill="var(--silk)" text-anchor="middle" font-family="IBM Plex Mono,monospace" letter-spacing=".5">${t}</text>`;
+  const term = (x, y, lab, ids) => `<rect x="${x}" y="${y}" width="36" height="${ids.length * 17 + 6}" rx="3" fill="#1f7a3a" stroke="#0d3d1b"/>${ids.map((id, i) => `<circle cx="${x + 18}" cy="${y + 12 + i * 17}" r="5.5" fill="#9aa5a0" stroke="#4b5652"/><circle id="term-${id.replace('.', '_')}" cx="${x + 18}" cy="${y + 12 + i * 17}" r="2.2" fill="#4b5652"/>`).join('')}<text x="${x + 44}" y="${y + 15}" font-size="10" fill="var(--silk)" font-family="IBM Plex Mono,monospace">${ids[0]}</text><text x="${x + 44}" y="${y + ids.length * 17}" font-size="10" fill="var(--silk)" font-family="IBM Plex Mono,monospace">${ids[ids.length - 1]}</text><text x="${x - 6}" y="${y + ids.length * 8.5 + 6}" font-size="9" fill="var(--silk)" transform="rotate(-90 ${x - 6} ${y + ids.length * 8.5 + 6})" text-anchor="middle" font-family="IBM Plex Mono,monospace">${lab}</text>`;
+  const I8 = [0, 1, 2, 3, 4, 5, 6, 7].map(i => 'I0.' + i), Q8 = [0, 1, 2, 3, 4, 5, 6, 7].map(i => 'Q0.' + i);
+  $('boardCard').innerHTML = `<h2 style="margin-bottom:10px">${esc(board.name)}</h2>
+<svg viewBox="0 0 420 440" role="img" aria-label="Virtual Traffic Light Simulator board">
+<defs><filter id="glow" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+<linearGradient id="pcbg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1d7432"/><stop offset="1" stop-color="#135423"/></linearGradient></defs>
+<rect x="2" y="2" width="416" height="436" rx="10" fill="url(#pcbg)" stroke="#0b3315" stroke-width="2"/>
+${[[22, 22], [398, 22], [22, 418], [398, 418]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="8" fill="#c9d1cc" stroke="#7d8a83"/><circle cx="${x}" cy="${y}" r="4" fill="#5d6a63"/>`).join('')}
+<rect x="62" y="16" width="62" height="18" rx="2" fill="#d1312b"/><text x="93" y="29" font-size="9" fill="#fff" text-anchor="middle" font-family="IBM Plex Mono,monospace">FUSE 1A</text>
+${term(26, 64, 'INPUTS', I8)}${term(26, 222, 'OUTPUTS', Q8)}
+${sect(112, 64, 130, 120, 'Crossing Button', 11)}
+<g id="xbtn" tabindex="0" role="button" aria-label="Crossing button, input I0.0" style="cursor:pointer">
+<rect x="152" y="92" width="52" height="52" rx="6" fill="#8e1c19"/><rect id="xbtnTop" x="155" y="94" width="46" height="46" rx="5" fill="#e0322c"/>
+<text x="177" y="160" font-size="10" fill="var(--silk)" text-anchor="middle" font-family="IBM Plex Mono,monospace">CROSSING · %I0.0</text></g>
+${sect(256, 64, 150, 120, 'Crossing Indicator', 11)}
+${led('Q0.6', 284, 104, 'DO NOT CROSS')}${led('Q0.7', 284, 152, 'SAFE TO CROSS')}
+${sect(112, 214, 130, 150, 'North/South', 14)}${sect(256, 214, 150, 150, 'East/West', 14)}
+${led('Q0.0', 146, 248, 'RED1')}${led('Q0.1', 146, 292, 'AMBER1')}${led('Q0.2', 146, 336, 'GREEN1')}
+${led('Q0.3', 290, 248, 'RED2')}${led('Q0.4', 290, 292, 'AMBER2')}${led('Q0.5', 290, 336, 'GREEN2')}
+<text x="112" y="398" font-size="13" fill="var(--silk)" font-family="IBM Plex Sans,sans-serif" font-weight="600">Coleg y Cymoedd</text>
+<text x="210" y="422" font-size="15" fill="var(--silk)" text-anchor="middle" font-family="IBM Plex Mono,monospace">Traffic Light Simulator</text>
+</svg><p class="small" style="margin:8px 0 0">Press and hold the red Crossing button to switch %I0.0 on.</p>`;
+  const b = $('xbtn');
+  const press = v => { inputs['I0.0'] = v; $('xbtnTop').setAttribute('fill', v ? '#ff6b5f' : '#e0322c'); $('xbtnTop').setAttribute('y', v ? 97 : 94); updateLive(); };
+  b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); press(true); });
+  ['pointerup', 'pointercancel'].forEach(ev => b.addEventListener(ev, () => press(false)));
+  b.addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); press(true); } });
+  b.addEventListener('keyup', e => { if (e.key === ' ' || e.key === 'Enter') press(false); });
+}
+function renderTags() {
+  const rows = [...board.inputs.map(i => [i.addr, i.name]), ...board.outputs.map(o => [o.addr, o.name]),
+    ...Object.entries(prog.mtags || {}).sort(), ...Object.entries(SYS)];
+  $('tagTable').innerHTML = rows.map(([a, n]) => `<tr><td>%${esc(a)}</td><td>${esc(n)}</td><td class="small">Bool</td></tr>`).join('');
+}
+function updateLive() {
+  const q = a => running && plc ? !!plc.mem[a] : false;
+  board.outputs.forEach(o => {
+    const c = $('led-' + o.addr.replace('.', '_')); if (!c) return;
+    const on = q(o.addr);
+    c.setAttribute('fill', on ? c.dataset.on : c.dataset.off);
+    c.setAttribute('filter', on ? 'url(#glow)' : '');
+    const t = $('term-' + o.addr.replace('.', '_')); if (t) t.setAttribute('fill', on ? '#2bd96b' : '#4b5652');
+  });
+  const ti = $('term-I0_0'); if (ti) ti.setAttribute('fill', inputs['I0.0'] ? '#2bd96b' : '#4b5652');
+  $('diLeds').innerHTML = [0, 1, 2, 3, 4, 5, 6, 7].map(i => `<span class="led${inputs['I0.' + i] ? ' on' : ''}">.${i}</span>`).join('');
+  $('dqLeds').innerHTML = [0, 1, 2, 3, 4, 5, 6, 7].map(i => `<span class="led${q('Q0.' + i) ? ' on' : ''}">.${i}</span>`).join('');
+  $('runLed').textContent = running ? 'RUN' : 'STOP'; $('runLed').className = 'led ' + (running ? 'run' : 'stopc');
+  $('scanCount').textContent = plc && running ? plc.scans.toLocaleString('en-GB') : '0';
+  const bx = instList();
+  $('watchBox').innerHTML = bx.length ? `<h3>Instance data</h3><table class="watch mono"><tr><th>Block</th><th>Value</th><th>Output</th></tr>${bx.map(b => {
+    const i = plc && running && plc.inst[b.inst];
+    const v = BOX_KIND[b.type] === 'T' ? fmtTime(i ? i.ET : 0) + ' / ' + (b.pt || '?') : 'CV ' + (i ? i.CV : 0) + ' / ' + (b.pv || '?');
+    const o = BOX_KIND[b.type] === 'T' ? 'Q ' + (i && i.Q ? '1' : '0') : 'QU ' + (i && i.QU ? '1' : '0') + ' QD ' + (i && i.QD ? '1' : '0');
+    return `<tr><td>${esc(b.inst.replace('IEC_', '').replace('_DB', ''))} <span class="small">${b.type}</span></td><td>${v}</td><td>${o}</td></tr>`;
+  }).join('')}</table>` : '';
+}
+
+// ---------- scenario / brief / check ----------
+function renderTabs() {
+  requestAnimationFrame(() => { const t = document.querySelector('.tab[aria-selected=true]'); if (t) t.scrollIntoView({ block: 'nearest', inline: 'nearest' }); });
+  $('tabs').innerHTML = SCENARIOS.map(s => `<button class="tab${passed[s.id] ? ' done' : ''}" role="tab" aria-selected="${s.id === scen.id}" data-s="${s.id}"><b>${s.id}</b><small>${esc(s.title)}</small></button>`).join('');
+}
+$('tabs').onclick = e => { const b = e.target.closest('[data-s]'); if (b && b.dataset.s !== scen.id) load(b.dataset.s); };
+function renderBrief() {
+  const allowed = scen.allow.map(a => ({ NO: 'NO contact', NC: 'NC contact', P: 'P edge', N: 'N edge', '=': 'Coil', S: 'Set', R: 'Reset', CMP: 'Comparators' }[a] || a)).join(' · ');
+  $('brief').innerHTML = `<p class="small" style="margin:0">${scen.id} · Traffic Light Simulator board</p><h2>${esc(scen.title)}</h2>${scen.brief}
+${scen.fault ? `<div class="row seg" style="margin:10px 0">${FAULTS.map((f, i) => `<button type="button" data-fault="${i}">${f.name}</button>`).join('')}</div><p class="small">Loading a fault replaces your program (Undo brings it back).</p>` : ''}
+<h3>Sequence</h3><table class="seq">${scen.seq.map(([a, b]) => `<tr><td>${esc(a)}</td><td>${esc(b)}</td></tr>`).join('')}</table>
+<h3>Instructions available</h3><p class="small" style="margin:0">${esc(allowed)}</p>`;
+  $('brief').querySelectorAll('[data-fault]').forEach(b => b.onclick = () => { setProg(FAULTS[+b.dataset.fault].make()); });
+}
+function drawChart(test) {
+  const W = 300, lab = 62, lane = 18, tr = test.trace, Tm = tr[tr.length - 1].t, sx = t => lab + (t / Tm) * (W - lab - 6);
+  const H = test.watch.length * lane + 22;
+  let s = '';
+  test.watch.forEach((a, i) => {
+    const y = 4 + i * lane, isIn = a[0] === 'I';
+    const o = board.outputs.find(x => x.addr === a), col = isIn ? '#64748b' : ledColors(o.col)[0];
+    s += `<text x="0" y="${y + 12}" font-size="10" fill="var(--ink)" font-family="IBM Plex Mono,monospace">${esc((isIn ? board.inputs[0].name.split(' ')[0] : o.name).slice(0, 13))}</text>`;
+    s += `<line x1="${lab}" y1="${y + 14}" x2="${W - 6}" y2="${y + 14}" stroke="var(--line)"/>`;
+    let start = null;
+    tr.forEach((r, k) => {
+      const v = isIn ? r.i[a] : r.q[a];
+      if (v && start === null) start = r.t - DT;
+      if ((!v || k === tr.length - 1) && start !== null) { s += `<rect x="${sx(start)}" y="${y + 3}" width="${Math.max(1, sx(r.t) - sx(start))}" height="11" fill="${col}" rx="1"/>`; start = null; }
+    });
+  });
+  for (let t = 0; t <= Tm / 1000; t += (Tm > 30000 ? 10 : 5)) s += `<text x="${sx(t * 1000)}" y="${H - 4}" font-size="9" fill="var(--mute)" text-anchor="middle" font-family="IBM Plex Mono,monospace">${t}s</text>`;
+  return `<div class="chart" style="margin-top:12px"><p class="small" style="margin:0 0 4px">What the checker saw — ${esc(test.name.split(' (')[0])}</p><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Timing chart of outputs during the test">${s}</svg></div>`;
+}
+$('checkBtn').onclick = () => {
+  const errs = problems(prog, board); showErrs(errs);
+  if (errs.length) { $('results').innerHTML = `<div class="verdict fail">Fix the compile errors first.</div>`; return; }
+  let res;
+  try { res = scen.tests(prog, board); } catch (e) { $('results').innerHTML = `<div class="verdict fail">The checker could not run this program.</div>`; return; }
+  const must = res.filter(r => !r.optional), ok = must.every(r => !r.err);
+  passed[scen.id] = ok || !!passed[scen.id]; store.set('passed', passed); renderTabs();
+  const failChart = res.find(r => r.trace && r.err) || res.find(r => r.trace);
+  $('results').innerHTML = `<div class="verdict ${ok ? 'pass' : 'fail'}">${ok ? 'All checks passed — show your assessor.' : (must.filter(r => r.err).length + ' of ' + must.length + ' checks failed.')}</div>
+<ul class="res">${res.map(r => `<li><span class="${r.err ? (r.optional ? 'op' : 'no') : 'ok'}">${r.err ? (r.optional ? '–' : '✗') : '✓'}</span><span>${esc(r.name)}${r.err ? `<small>${esc(r.err)}</small>` : ''}</span></li>`).join('')}</ul>${failChart ? drawChart(failChart) : ''}`;
+};
+
+function load(id) {
+  if (running) setRun(false);
+  closePop();
+  scen = SCENARIOS.find(s => s.id === id); board = BOARDS[scen.board];
+  store.set('scenario', id);
+  prog = store.get('prog.' + id) || starter(id); prog.mtags = prog.mtags || {};
+  undoStack = []; plc = null; showErrs([]); $('results').innerHTML = '';
+  renderTabs(); renderBrief(); renderBoard(); renderNets(); renderTags(); renderCopyFrom(); updateLive();
+}
+
+// ---------- main loop ----------
+let last = performance.now(), acc = 0, lastDraw = 0;
+function frame(now) {
+  const dt = Math.min(250, now - last); last = now;
+  if (running && plc) { acc += dt * speed; let n = 0; while (acc >= DT && n < 600) { plc.scan(inputs); acc -= DT; n++; } }
+  else acc = 0;
+  if (now - lastDraw > 110) { lastDraw = now; if (running) { updateLive(); refreshLadders(); } }
+  let lastW = 0; new ResizeObserver(() => { const w = $('nets').clientWidth; if (Math.abs(w - lastW) > 20) { lastW = w; refreshLadders(); } }).observe($('nets'));
+requestAnimationFrame(frame);
+}
+board = BOARDS.traffic;
+const startId = store.get('scenario');
+load(SCENARIOS.some(s => s.id === startId) ? startId : 'TL1');
+let lastW = 0; new ResizeObserver(() => { const w = $('nets').clientWidth; if (Math.abs(w - lastW) > 20) { lastW = w; refreshLadders(); } }).observe($('nets'));
+requestAnimationFrame(frame);
+}
+
+</script>
+</body>
+</html>
