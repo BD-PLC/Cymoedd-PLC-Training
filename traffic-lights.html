@@ -691,7 +691,9 @@ function renderTraffic(card, board, setIn) {
   const sect = (x, y, w, h, t, size = 12) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="var(--silk)" stroke-width="1.2"/><text x="${x + w / 2}" y="${y - 6}" font-size="${size}" fill="var(--silk)" text-anchor="middle" font-family="IBM Plex Mono,monospace" letter-spacing=".5">${t}</text>`;
   const term = (x, y, lab, ids) => `<rect x="${x}" y="${y}" width="36" height="${ids.length * 17 + 6}" rx="3" fill="#1f7a3a" stroke="#0d3d1b"/>${ids.map((id, i) => `<circle cx="${x + 18}" cy="${y + 12 + i * 17}" r="5.5" fill="#9aa5a0" stroke="#4b5652"/><circle id="term-${id.replace('.', '_')}" cx="${x + 18}" cy="${y + 12 + i * 17}" r="2.2" fill="#4b5652"/>`).join('')}<text x="${x + 44}" y="${y + 15}" font-size="10" fill="var(--silk)" font-family="IBM Plex Mono,monospace">${ids[0]}</text><text x="${x + 44}" y="${y + ids.length * 17}" font-size="10" fill="var(--silk)" font-family="IBM Plex Mono,monospace">${ids[ids.length - 1]}</text><text x="${x - 6}" y="${y + ids.length * 8.5 + 6}" font-size="9" fill="var(--silk)" transform="rotate(-90 ${x - 6} ${y + ids.length * 8.5 + 6})" text-anchor="middle" font-family="IBM Plex Mono,monospace">${lab}</text>`;
   const I8 = [0, 1, 2, 3, 4, 5, 6, 7].map(i => 'I0.' + i), Q8 = [0, 1, 2, 3, 4, 5, 6, 7].map(i => 'Q0.' + i);
-  card.innerHTML = `<h2 style="margin-bottom:10px">${esc(board.name)}</h2>
+  card.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px"><h2 style="margin:0">${esc(board.name)}</h2>
+<div class="seg" role="group" aria-label="View" style="min-width:210px"><button type="button" data-view="p" aria-pressed="true">PCB board</button><button type="button" data-view="j" aria-pressed="false">Junction</button></div></div>
+<div id="jWrap" hidden>${JV.svg()}</div><div id="pcbWrap">
 <svg viewBox="0 0 420 440" role="img" aria-label="Virtual Traffic Light Simulator board">
 <defs><filter id="glow" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
 <linearGradient id="pcbg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1d7432"/><stop offset="1" stop-color="#135423"/></linearGradient></defs>
@@ -710,7 +712,13 @@ ${led('Q0.0', 146, 248, 'RED1')}${led('Q0.1', 146, 292, 'AMBER1')}${led('Q0.2', 
 ${led('Q0.3', 290, 248, 'RED2')}${led('Q0.4', 290, 292, 'AMBER2')}${led('Q0.5', 290, 336, 'GREEN2')}
 <text x="112" y="398" font-size="13" fill="var(--silk)" font-family="IBM Plex Sans,sans-serif" font-weight="600">Coleg y Cymoedd</text>
 <text x="210" y="422" font-size="15" fill="var(--silk)" text-anchor="middle" font-family="IBM Plex Mono,monospace">Traffic Light Simulator</text>
-</svg><p class="small" style="margin:8px 0 0">Press and hold the red Crossing button to switch %I0.0 on.</p>`;
+</svg></div><p class="small" style="margin:8px 0 0">Press and hold a red Crossing button to switch %I0.0 on — in the junction view all four push buttons are the same input. Cars only appear on a road whose lights your program is using.</p>`;
+  card.querySelectorAll('[data-view]').forEach(b => b.onclick = () => {
+    const j = b.dataset.view === 'j';
+    $('jWrap').hidden = !j; $('pcbWrap').hidden = j;
+    card.querySelectorAll('[data-view]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  });
+  JV.bind(setIn);
   const b = $('xbtn');
   const press = v => { setIn('I0.0', v); $('xbtnTop').setAttribute('fill', v ? '#ff6b5f' : '#e0322c'); $('xbtnTop').setAttribute('y', v ? 97 : 94); };
   b.addEventListener('pointerdown', e => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch (x) { } press(true); });
@@ -729,7 +737,181 @@ function updateTraffic(q, inputs) {
   });
   const ti = $('term-I0_0'); if (ti) ti.setAttribute('fill', inputs['I0.0'] ? '#2bd96b' : '#4b5652');
 }
-const BOARD_VIEWS = { traffic: { render: renderTraffic, update: updateTraffic } };
+
+
+// ===== Animated junction view =====
+const JV = (() => {
+  const W = 400, BOX = [160, 240], VMAX = 90, BRAKE = 220, ACC = 90, CL = 30;
+  const XING = [296, 322], XE = [298, 324]; // south-arm crossing (y) and east-arm crossing (x)
+  const LANES = {
+    SB: { head: 'NS', from: [220, -20], dir: [0, 1], len: 440, stop: 150 - 2 + 20 },
+    NB: { head: 'NS', from: [180, 420], dir: [0, -1], len: 440, stop: 420 - 334 },
+    EB: { head: 'EW', from: [-20, 180], dir: [1, 0], len: 440, stop: 150 - 2 + 20 },
+    WB: { head: 'EW', from: [420, 220], dir: [-1, 0], len: 440, stop: 420 - 336 }
+  };
+  const HEADS = { NS: ['Q0.0', 'Q0.1', 'Q0.2'], EW: ['Q0.3', 'Q0.4', 'Q0.5'] };
+  const COLS = ['#2563eb', '#f97316', '#e11d48', '#0891b2', '#7c3aed', '#ca8a04', '#0f766e', '#475569'];
+  let safeT = 0, nextPed = 0, cars = [], peds = [], timers = {}, banner = null, warn = '', through = 0, crashes = 0, nextCol = 0, prevI = false, prevSafe = false, layer = null, bannerT = 0;
+  function reset() { cars = []; peds = []; timers = {}; banner = null; warn = ''; through = 0; crashes = 0; prevI = false; prevSafe = false; bannerT = 0; if (layer) draw(() => false); }
+  const pos = c => { const L = LANES[c.lane]; return [L.from[0] + L.dir[0] * c.s, L.from[1] + L.dir[1] * c.s]; };
+  const inBox = ([x, y]) => x > BOX[0] - 12 && x < BOX[1] + 12 && y > BOX[0] - 12 && y < BOX[1] + 12;
+  function headState(h, q) {
+    const [r, a, g] = HEADS[h].map(q);
+    return { r, a, g, any: r || a || g, go: g, amberOnly: a && !r && !g };
+  }
+  function say(t, kind = 'crash') { banner = { t, kind }; bannerT = 3.5; }
+  function tick(dt, q, inputs) {
+    if (!layer) return;
+    dt = Math.min(dt, 0.1);
+    const running = HEADS.NS.concat(HEADS.EW, ['Q0.6', 'Q0.7']).some(q);
+    const hs = { NS: headState('NS', q), EW: headState('EW', q) };
+    // spawn
+    for (const k in LANES) {
+      timers[k] = (timers[k] ?? (1 + Math.random() * 2)) - dt;
+      if (running && hs[LANES[k].head].any && timers[k] <= 0) {
+        const last = cars.filter(c => c.lane === k).sort((a, b) => a.s - b.s)[0];
+        if (!last || last.s > CL + 14) cars.push({ lane: k, s: 0, v: VMAX * 0.8, col: COLS[nextCol++ % COLS.length], frozen: 0 });
+        timers[k] = 2.2 + Math.random() * 3;
+      }
+    }
+    // cars
+    for (const k in LANES) {
+      const L = LANES[k], h = hs[L.head];
+      const lane = cars.filter(c => c.lane === k).sort((a, b) => b.s - a.s);
+      lane.forEach((c, i) => {
+        if (c.frozen > 0) { c.frozen -= dt; c.v = 0; return; }
+        const front = c.s + CL / 2, d = L.stop - front;
+        let stop = false;
+        if (!c.committed && d > 0) {
+          if (h.go) stop = false;
+          else if (h.amberOnly) stop = d > 22;
+          else stop = true;
+        }
+        let vt = VMAX;
+        if (stop) vt = d <= 0.5 ? 0 : Math.min(VMAX, Math.sqrt(2 * BRAKE * d));
+        const ahead = lane[i - 1];
+        if (ahead) { const gap = ahead.s - CL - c.s - 8; vt = Math.min(vt, gap <= 0 ? 0 : Math.sqrt(2 * BRAKE * gap)); }
+        c.v = vt < c.v ? vt : Math.min(vt, c.v + ACC * dt);
+        c.s += c.v * dt;
+        if (stop) c.s = Math.min(c.s, L.stop - CL / 2 - 0.5); // never creep over a red stop line
+        else if (L.stop - (c.s + CL / 2) <= 0) c.committed = true;
+      });
+    }
+    // crashes in the junction
+    const nsAll = cars.filter(c => LANES[c.lane].head === 'NS' && !c.dead), ewAll = cars.filter(c => LANES[c.lane].head === 'EW' && !c.dead);
+    const hitPairs = [];
+    for (const a of nsAll) { const [ax, ay] = pos(a); for (const b of ewAll) { const [bx, by] = pos(b); if (Math.abs(ax - bx) < 9 + 15 && Math.abs(ay - by) < 15 + 9) hitPairs.push(a, b); } }
+    const ns = hitPairs.filter(c => LANES[c.lane].head === 'NS'), ew = hitPairs.filter(c => LANES[c.lane].head === 'EW');
+    if (ns.length && ew.length) {
+      const why = hs.NS.go && hs.EW.go ? 'both directions had green at the same time' : (hs.NS.go || hs.EW.go) && (hs.NS.amberOnly || hs.EW.amberOnly) ? 'one direction was given green while the other was still on amber' : 'traffic from both directions was let into the junction together';
+      [...new Set(hitPairs)].forEach(c => { c.dead = true; c.frozen = 2.5; });
+      crashes++; say('CRASH! N/S and E/W cars collided — ' + why + '.');
+    }
+    // pedestrians
+    const iNow = !!inputs['I0.0'];
+    timers.ped = (timers.ped ?? 3) - dt;
+    const autoPed = timers.ped <= 0 && (q('Q0.6') || q('Q0.7'));
+    if (timers.ped <= 0) timers.ped = 4 + Math.random() * 4;
+    if (((iNow && !prevI) || autoPed) && (q('Q0.6') || q('Q0.7')) && peds.filter(p => p.state === 'wait').length < 6) {
+      const k = nextPed++ % 4, lane = (nextPed % 3) * 7;
+      // k: 0 south crossing from west, 1 from east, 2 east crossing from north, 3 from south
+      if (k < 2) peds.push({ cr: 'S', a: k ? 254 : 146, b: XING[0] + 6 + lane, dir: k ? -1 : 1, state: 'wait' });
+      else peds.push({ cr: 'E', a: k === 2 ? 146 : 254, b: XE[0] + 6 + lane, dir: k === 2 ? 1 : -1, state: 'wait' });
+    }
+    prevI = iNow;
+    const safe = q('Q0.7');
+    const clear = (cr, look = 110) => !cars.some(c => {
+      if (c.dead || c.frozen > 0 || c.v < 5) return false;
+      const [x, y] = pos(c), ns = LANES[c.lane].head === 'NS';
+      if (look < 110) return cr === 'S' ? ns && y > XING[0] - look && y < XING[1] + look : !ns && x > XE[0] - look && x < XE[1] + look;
+      if (cr === 'S') return ns && ((y > XING[0] - 110 && y < XING[1] + 110) || (c.lane === 'SB' && c.committed && y < XING[1] + 20));
+      return !ns && ((x > XE[0] - 110 && x < XE[1] + 110) || (c.lane === 'EB' && c.committed && x < XE[1] + 20));
+    });
+    safeT = safe ? safeT + dt : 0;
+    // pedestrians only step off during the first 3 s of the green man, and only when no car is coming
+    peds.forEach(p => { if (p.state === 'wait' && safe && ((safeT < 3 && clear(p.cr)) || (safeT > 8 && clear(p.cr, 20)))) p.state = 'walk'; });
+    peds.forEach(p => { if (p.state === 'walk') { p.a += p.dir * 40 * dt; if (p.a > 262 || p.a < 138) p.state = 'done'; } });
+    const pxy = p => p.cr === 'S' ? [p.a, p.b] : [p.b, p.a];
+    for (const p of peds) if (p.state === 'walk') for (const c of cars) {
+      const [x, y] = pos(c), [px, py] = pxy(p), ns = LANES[c.lane].head === 'NS';
+      if (!c.dead && !(c.frozen > 0) && Math.abs(x - px) < (ns ? 9 : 15) + 4 && Math.abs(y - py) < (ns ? 15 : 9) + 4) { p.state = 'hit'; c.frozen = 2.5; crashes++; say('PEDESTRIAN HIT! A car drove over a crossing while someone was crossing.'); }
+    }
+    peds = peds.filter(p => p.state !== 'done' && p.state !== 'hit');
+    // finished / crashed cars
+    cars = cars.filter(c => {
+      if (c.dead && c.frozen <= 0) return false;
+      if (c.s > LANES[c.lane].len) { through++; return false; }
+      return true;
+    });
+    // signal warnings
+    const w = [];
+    const conflict = (h, n) => (h.g && (h.r || h.a)) ? n + ' shows ' + (h.r ? 'Red' : 'Amber') + ' and Green together' : null;
+    [conflict(hs.NS, 'N/S'), conflict(hs.EW, 'E/W')].forEach(x => x && w.push(x));
+    if (hs.NS.go && hs.EW.go) w.push('both directions are on green');
+    if (safe && (hs.NS.g || hs.NS.a)) w.push('Safe To Cross is on while N/S traffic can still go');
+    if (safe && q('Q0.6')) w.push('Do Not Cross and Safe To Cross are both on');
+    warn = w.length ? 'Warning: ' + w.join('; ') + '.' : '';
+    if (bannerT > 0) { bannerT -= dt; if (bannerT <= 0) banner = null; }
+    draw(q);
+  }
+  function carSVG(c) {
+    const [x, y] = pos(c), L = LANES[c.lane], ang = Math.atan2(L.dir[1], L.dir[0]) * 180 / Math.PI;
+    return `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${ang})"${c.dead ? ' opacity=".9"' : ''}><rect x="-15" y="-9" width="30" height="18" rx="5" fill="${c.col}" stroke="#0f172a"/><rect x="-5" y="-7" width="12" height="14" rx="3" fill="#cbd5e1" opacity=".85"/><circle cx="14" cy="-5" r="1.6" fill="#fef08a"/><circle cx="14" cy="5" r="1.6" fill="#fef08a"/>${c.dead ? '<path d="M-10 -14l6 8 4-10 4 10 6-8-2 10 10 2-10 4 8 6-10-2 0 10-6-8-6 8 0-10-10 2 8-6-10-4 10-2z" fill="#fbbf24" stroke="#dc2626" stroke-width="1.5"/>' : ''}</g>`;
+  }
+  function pedSVG(p) {
+    const col = p.state === 'walk' ? '#22c55e' : '#f8fafc';
+    const [x, y] = p.cr === 'S' ? [p.a, p.b] : [p.b, p.a];
+    return `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"><circle cx="0" cy="-5" r="3" fill="${col}"/><path d="M0 -2v6M0 4l-3 4M0 4l3 4M-3 1h6" stroke="${col}" stroke-width="1.8" stroke-linecap="round"/></g>`;
+  }
+  function headSVG(id, x, y, h, lab, rot = 0) {
+    const [r, a, g] = HEADS[h];
+    return `<g transform="translate(${x} ${y})"><rect x="-10" y="-30" width="20" height="60" rx="4" fill="#111827" stroke="#334155"/>
+<circle data-j="${r}" cx="0" cy="-17" r="7" fill="#4a1512"/><circle data-j="${a}" cx="0" cy="0" r="7" fill="#4a3510"/><circle data-j="${g}" cx="0" cy="17" r="7" fill="#123d22"/>
+<text x="0" y="${rot ? 44 : -36}" text-anchor="middle" font-size="10" fill="#e2e8f0" font-family="IBM Plex Mono,monospace">${lab}</text></g>`;
+  }
+  function svg() {
+    const kerb = 'fill="#475b45"';
+    return `<svg viewBox="0 0 ${W} ${W}" role="img" aria-label="Animated crossroads controlled by the traffic lights" style="width:100%;height:auto;display:block;border-radius:10px">
+<rect width="${W}" height="${W}" fill="#3d6b3a"/>
+<rect x="0" y="0" width="150" height="150" ${kerb}/><rect x="250" y="0" width="150" height="150" ${kerb}/><rect x="0" y="250" width="150" height="150" ${kerb}/><rect x="250" y="250" width="150" height="150" ${kerb}/>
+<rect x="150" y="0" width="100" height="${W}" fill="#3f4a52"/><rect x="0" y="150" width="${W}" height="100" fill="#3f4a52"/>
+<rect x="0" y="146" width="150" height="4" fill="#94a3b8"/><rect x="250" y="146" width="150" height="4" fill="#94a3b8"/><rect x="0" y="250" width="150" height="4" fill="#94a3b8"/><rect x="250" y="250" width="150" height="4" fill="#94a3b8"/>
+<rect x="146" y="0" width="4" height="150" fill="#94a3b8"/><rect x="250" y="0" width="4" height="150" fill="#94a3b8"/><rect x="146" y="250" width="4" height="150" fill="#94a3b8"/><rect x="250" y="250" width="4" height="150" fill="#94a3b8"/>
+<path d="M200 0V146M200 254V${W}M0 200H146M254 200H${W}" stroke="#e2e8f0" stroke-dasharray="10 8" opacity=".55"/>
+<path d="M202 150H250M150 334H198M150 152V198M336 202V250" stroke="#f8fafc" stroke-width="3"/>
+${[0, 1, 2, 3, 4, 5, 6].map(i => `<rect x="${154 + i * 13}" y="${XING[0]}" width="8" height="${XING[1] - XING[0]}" fill="#e2e8f0" opacity=".85"/><rect x="${XE[0]}" y="${154 + i * 13}" width="${XE[1] - XE[0]}" height="8" fill="#e2e8f0" opacity=".85"/>`).join('')}
+<text x="200" y="14" text-anchor="middle" font-size="11" fill="#e2e8f0" font-family="IBM Plex Mono,monospace">N</text>
+${headSVG('sb', 272, 112, 'NS', 'N/S')}${headSVG('nb', 132, 372, 'NS', 'N/S', 1)}
+${headSVG('eb', 116, 112, 'EW', 'E/W')}${headSVG('wb', 372, 290, 'EW', 'E/W', 1)}
+<g transform="translate(124 300)"><rect x="-10" y="-12" width="20" height="24" rx="3" fill="#111827"/><circle data-j="Q0.6" cx="0" cy="-5" r="4.5" fill="#4a1512"/><circle data-j="Q0.7" cx="0" cy="5" r="4.5" fill="#123d22"/></g><g transform="translate(270 296)"><rect x="-10" y="-12" width="20" height="24" rx="3" fill="#111827"/><circle data-j="Q0.6" cx="0" cy="-5" r="4.5" fill="#4a1512"/><circle data-j="Q0.7" cx="0" cy="5" r="4.5" fill="#123d22"/></g><g transform="translate(311 128)"><rect x="-10" y="-12" width="20" height="24" rx="3" fill="#111827"/><circle data-j="Q0.6" cx="0" cy="-5" r="4.5" fill="#4a1512"/><circle data-j="Q0.7" cx="0" cy="5" r="4.5" fill="#123d22"/></g><g transform="translate(311 272)"><rect x="-10" y="-12" width="20" height="24" rx="3" fill="#111827"/><circle data-j="Q0.6" cx="0" cy="-5" r="4.5" fill="#4a1512"/><circle data-j="Q0.7" cx="0" cy="5" r="4.5" fill="#123d22"/></g><g data-jbtn="0" tabindex="0" role="button" aria-label="Crossing push button, input I0.0" style="cursor:pointer"><rect x="110" y="325" width="28" height="22" rx="3" fill="#fbbf24" stroke="#78350f"/><rect class="top" x="117" y="329" width="14" height="14" rx="2" fill="#e0322c"/><text x="124" y="357" text-anchor="middle" font-size="8.5" fill="#f8fafc" font-family="IBM Plex Mono,monospace">%I0.0</text></g><g data-jbtn="1" tabindex="0" role="button" aria-label="Crossing push button, input I0.0" style="cursor:pointer"><rect x="258" y="323" width="28" height="22" rx="3" fill="#fbbf24" stroke="#78350f"/><rect class="top" x="265" y="327" width="14" height="14" rx="2" fill="#e0322c"/><text x="272" y="355" text-anchor="middle" font-size="8.5" fill="#f8fafc" font-family="IBM Plex Mono,monospace">%I0.0</text></g><g data-jbtn="2" tabindex="0" role="button" aria-label="Crossing push button, input I0.0" style="cursor:pointer"><rect x="332" y="115" width="28" height="22" rx="3" fill="#fbbf24" stroke="#78350f"/><rect class="top" x="339" y="119" width="14" height="14" rx="2" fill="#e0322c"/><text x="346" y="147" text-anchor="middle" font-size="8.5" fill="#f8fafc" font-family="IBM Plex Mono,monospace">%I0.0</text></g><g data-jbtn="3" tabindex="0" role="button" aria-label="Crossing push button, input I0.0" style="cursor:pointer"><rect x="332" y="259" width="28" height="22" rx="3" fill="#fbbf24" stroke="#78350f"/><rect class="top" x="339" y="263" width="14" height="14" rx="2" fill="#e0322c"/><text x="346" y="291" text-anchor="middle" font-size="8.5" fill="#f8fafc" font-family="IBM Plex Mono,monospace">%I0.0</text></g>
+<g id="jLayer"></g></svg>`;
+  }
+  function bind(setIn) {
+    layer = $('jLayer');
+    document.querySelectorAll('[data-jbtn]').forEach(b => {
+    const top = b.querySelector('.top');
+    const press = v => { setIn('I0.0', v); document.querySelectorAll('[data-jbtn] .top').forEach(t => t.setAttribute('fill', v ? '#ff6b5f' : '#e0322c')); };
+    b.addEventListener('pointerdown', e => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch (x) { } press(true); });
+    ['pointerup', 'pointercancel'].forEach(ev => b.addEventListener(ev, () => press(false)));
+    b.addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); press(true); } });
+    b.addEventListener('keyup', e => { if (e.key === ' ' || e.key === 'Enter') press(false); });
+    });
+    reset();
+  }
+  function draw(q) {
+    document.querySelectorAll('[data-j]').forEach(c => {
+      const a = c.dataset.j, o = BOARDS.traffic.outputs.find(x => x.addr === a), [on, off] = ledColors(o.col);
+      c.setAttribute('fill', q(a) ? on : off);
+    });
+    let h = cars.map(carSVG).join('') + peds.map(pedSVG).join('');
+    h += `<rect x="6" y="${W - 30}" width="150" height="24" rx="5" fill="#0f172a" opacity=".8"/><text x="14" y="${W - 13}" font-size="12" fill="#e2e8f0" font-family="IBM Plex Sans,sans-serif">Cars through: ${through} · Crashes: ${crashes}</text>`;
+    if (warn) h += `<foreignObject x="160" y="${W - 64}" width="236" height="60"><div xmlns="http://www.w3.org/1999/xhtml" style="background:#fef3c7;color:#78350f;border-radius:6px;padding:4px 7px;font:600 11px/1.3 IBM Plex Sans,sans-serif">${esc(warn)}</div></foreignObject>`;
+    if (banner) h += `<foreignObject x="20" y="30" width="360" height="80"><div xmlns="http://www.w3.org/1999/xhtml" style="background:#b91c1c;color:#fff;border-radius:8px;padding:8px 10px;font:700 13px/1.35 IBM Plex Sans,sans-serif;box-shadow:0 6px 18px rgb(0 0 0 / .35)">${esc(banner.t)}</div></foreignObject>`;
+    layer.innerHTML = h;
+  }
+  return { svg, bind, tick, reset };
+})();
+const BOARD_VIEWS = { traffic: { render: renderTraffic, update: updateTraffic, tick: JV.tick, reset: JV.reset } };
 
 {
 const store = {
