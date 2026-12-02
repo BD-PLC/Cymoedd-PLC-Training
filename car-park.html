@@ -70,7 +70,7 @@ svg .slot{cursor:pointer}svg .slot circle{fill:var(--panel);stroke:var(--teal)}s
 .fig{position:relative;height:0;overflow:hidden}.chart svg{width:100%;display:block}
 .small{font-size:13px;color:var(--mute)}
 details summary{cursor:pointer;font-weight:600;font-size:14px}
-@media(max-width:1250px){main{grid-template-columns:minmax(0,1fr) 360px}#taskCol{grid-column:1/-1;grid-row:1}#taskCol{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+@media(max-width:1360px){main{grid-template-columns:minmax(0,1fr) 360px}#taskCol{grid-column:1/-1;grid-row:1}#taskCol{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 @media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}#taskCol{grid-template-columns:minmax(0,1fr);grid-row:2}#boardCol{grid-row:1}#edCol{grid-row:3}header h1{font-size:17px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -581,7 +581,8 @@ const CPV = (() => {
   function reset() { cars = []; arms = { en: 0, ex: 0 }; prevIn = {}; msg = ''; }
   function freeBay() { for (let i = 0; i < CAP; i++) if (!cars.some(c => c.bay === i)) return i; return -1; }
   function spawnEntry() {
-    if (cars.some(c => c.state === 'arriving' || c.state === 'waitIn')) return;
+    const waiting = cars.find(c => c.state === 'arriving' || c.state === 'waitIn');
+    if (waiting) { waiting.wait = 0; return; } // same car pressing the sensor again: it keeps waiting
     if (arms.en > 0.05) { say('One car per opening — wait for the entry barrier to close.'); return; }
     cars.push({ x: -30, y: ROAD, ang: 0, col: COLS[nextCol++ % COLS.length], state: 'arriving', path: [[WAIT_EN, ROAD]], wait: 0, bay: null });
   }
@@ -620,7 +621,7 @@ const CPV = (() => {
           const b = freeBay(); c.bay = b;
           if (b >= 0) { c.state = 'parking'; c.path = [[EN_X + 40, ROAD], [BAYS[b] - 14, ROAD], [BAYS[b], ROAD - 40], [BAYS[b], BAY_Y]]; }
           else { c.state = 'parking'; c.bay = null; c.stray = true; const sx = 230 + (cars.filter(x => x.stray).length % 3) * 40; c.path = [[EN_X + 40, ROAD], [sx, ROAD - 34]]; say('The PLC let a car in, but every space is taken!'); }
-        } else if (c.wait > 8) { c.state = 'leaving'; c.path = [[-40, ROAD]]; say('A car gave up waiting at the entry barrier.'); }
+        } else if (c.wait > 10) { c.state = 'leaving'; c.path = [[-40, ROAD]]; say('A car gave up after waiting 10 s — the entry barrier did not open.'); }
       } else if (c.state === 'parking' && step(c, dt)) { c.state = c.stray ? 'stray' : 'parked'; c.since = performance.now(); if (c.stray) c.ang = 0; }
       else if (c.state === 'toExit' && step(c, dt)) { c.state = 'waitOut'; }
       else if (c.state === 'waitOut' && arms.ex > 0.92) { c.state = 'leaving'; c.path = [[EX_X + 60, ROAD], [560, ROAD]]; }
@@ -653,7 +654,7 @@ const CPV = (() => {
     return `<g id="${id}" data-in="${a}" tabindex="0" role="button" aria-label="${lab}, input ${a}" style="cursor:pointer"><rect x="${x - 24}" y="${y - 18}" width="48" height="40" rx="5" fill="#8e1c19"/><rect class="top" x="${x - 21}" y="${y - 16}" width="42" height="34" rx="4" fill="#e0322c"/>
 <text x="${x}" y="${y + 40}" font-size="13" fill="var(--silk)" text-anchor="middle" font-family="IBM Plex Mono,monospace">${lab} · %${a}</text></g>`;
   }
-  function render(card, board, setIn) {
+  function render(card, board, setIn, actions = {}) {
     reset();
     card.innerHTML = `<h2 style="margin-bottom:10px">${esc(board.name)}</h2>
 <svg viewBox="0 0 540 486" role="img" aria-label="Animated car park with entry and exit barriers">
@@ -674,7 +675,7 @@ ${led('Q0.0', 48, 80, 'EN_OPEN', 'green')}${led('Q0.1', 122, 80, 'EN_CLOSED', 'r
 ${led('Q0.3', 418, 80, 'EX_OPEN', 'green')}${led('Q0.2', 492, 80, 'EX_CLOSED', 'red')}
 <text x="455" y="134" font-size="13" fill="var(--silk)" text-anchor="middle" font-family="IBM Plex Mono,monospace">Exit Barrier</text>
 ${btn('enBtn', 'I0.0', 85, 420, 'ENTRY SENSOR')}${btn('exBtn', 'I0.1', 455, 420, 'EXIT SENSOR')}
-</svg><p class="small" style="margin:8px 0 0">Press a sensor to send a car to that barrier. Hold it to keep the sensor on, like a car sitting over it. Cars only move when your program lifts the barrier.</p>`;
+</svg><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px"><button class="btn" id="cpReset" type="button">Empty car park &amp; restart PLC</button><span class="small">Clears all cars and sets the PLC count back to 0.</span></div><p class="small" style="margin:8px 0 0">Press a sensor to send a car to that barrier. Hold it to keep the sensor on, like a car sitting over it. Cars only move when your program lifts the barrier.</p>`;
     layer = $('cpLayer');
     card.querySelectorAll('[data-in]').forEach(b => {
       const a = b.dataset.in, top = b.querySelector('.top');
@@ -685,6 +686,7 @@ ${btn('enBtn', 'I0.0', 85, 420, 'ENTRY SENSOR')}${btn('exBtn', 'I0.1', 455, 420,
       b.addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); press(true); } });
       b.addEventListener('keyup', e => { if (e.key === ' ' || e.key === 'Enter') press(false); });
     });
+    $('cpReset').onclick = () => { reset(); draw(() => false); if (actions.restart) actions.restart(); };
     draw(() => false);
   }
   function update(q) {
@@ -1056,18 +1058,18 @@ function renderCopyFrom() {
 // ---------- run / stop ----------
 function showErrs(list) { $('errs').innerHTML = list.length ? `<div class="errs"><b>Compile: ${list.length} error${list.length > 1 ? 's' : ''}</b><ul>${list.slice(0, 8).map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''; }
 function setRun(on) {
-  if (on) { const errs = problems(prog, board); showErrs(errs); if (errs.length) return; plc = new PLC(prog); }
+  if (on) { const errs = problems(prog, board); showErrs(errs); if (errs.length) return; plc = new PLC(prog); const v = BOARD_VIEWS[scen.board]; if (v.reset) v.reset(); }
   running = on;
   $('runBtn').textContent = on ? '■ Stop' : '▶ Run'; $('runBtn').className = 'btn ' + (on ? 'stop' : 'run');
   refreshLadders(); updateLive();
 }
 $('runBtn').onclick = () => setRun(!running);
-$('restartBtn').onclick = () => { if (running) { plc = new PLC(prog); } else setRun(true); };
+$('restartBtn').onclick = () => { if (running) { plc = new PLC(prog); const v = BOARD_VIEWS[scen.board]; if (v.reset) v.reset(); } else setRun(true); };
 $('speed').onchange = e => speed = +e.target.value;
 
 // ---------- board ----------
 function renderBoard() {
-  BOARD_VIEWS[scen.board].render($('boardCard'), board, (addr, v) => { inputs[addr] = v; updateLive(); });
+  BOARD_VIEWS[scen.board].render($('boardCard'), board, (addr, v) => { inputs[addr] = v; updateLive(); }, { restart: () => { if (running) { plc = new PLC(prog); refreshLadders(); updateLive(); } } });
 }
 function renderTags() {
   const rows = [...board.inputs.map(i => [i.addr, i.name]), ...board.outputs.map(o => [o.addr, o.name]),

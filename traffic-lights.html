@@ -70,7 +70,7 @@ svg .slot{cursor:pointer}svg .slot circle{fill:var(--panel);stroke:var(--teal)}s
 .fig{position:relative;height:0;overflow:hidden}.chart svg{width:100%;display:block}
 .small{font-size:13px;color:var(--mute)}
 details summary{cursor:pointer;font-weight:600;font-size:14px}
-@media(max-width:1250px){main{grid-template-columns:minmax(0,1fr) 360px}#taskCol{grid-column:1/-1;grid-row:1}#taskCol{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+@media(max-width:1360px){main{grid-template-columns:minmax(0,1fr) 360px}#taskCol{grid-column:1/-1;grid-row:1}#taskCol{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 @media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}#taskCol{grid-template-columns:minmax(0,1fr);grid-row:2}#boardCol{grid-row:1}#edCol{grid-row:3}header h1{font-size:17px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -1088,18 +1088,18 @@ function renderCopyFrom() {
 // ---------- run / stop ----------
 function showErrs(list) { $('errs').innerHTML = list.length ? `<div class="errs"><b>Compile: ${list.length} error${list.length > 1 ? 's' : ''}</b><ul>${list.slice(0, 8).map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''; }
 function setRun(on) {
-  if (on) { const errs = problems(prog, board); showErrs(errs); if (errs.length) return; plc = new PLC(prog); }
+  if (on) { const errs = problems(prog, board); showErrs(errs); if (errs.length) return; plc = new PLC(prog); const v = BOARD_VIEWS[scen.board]; if (v.reset) v.reset(); }
   running = on;
   $('runBtn').textContent = on ? '■ Stop' : '▶ Run'; $('runBtn').className = 'btn ' + (on ? 'stop' : 'run');
   refreshLadders(); updateLive();
 }
 $('runBtn').onclick = () => setRun(!running);
-$('restartBtn').onclick = () => { if (running) { plc = new PLC(prog); } else setRun(true); };
+$('restartBtn').onclick = () => { if (running) { plc = new PLC(prog); const v = BOARD_VIEWS[scen.board]; if (v.reset) v.reset(); } else setRun(true); };
 $('speed').onchange = e => speed = +e.target.value;
 
 // ---------- board ----------
 function renderBoard() {
-  BOARD_VIEWS[scen.board].render($('boardCard'), board, (addr, v) => { inputs[addr] = v; updateLive(); });
+  BOARD_VIEWS[scen.board].render($('boardCard'), board, (addr, v) => { inputs[addr] = v; updateLive(); }, { restart: () => { if (running) { plc = new PLC(prog); refreshLadders(); updateLive(); } } });
 }
 function renderTags() {
   const rows = [...board.inputs.map(i => [i.addr, i.name]), ...board.outputs.map(o => [o.addr, o.name]),
