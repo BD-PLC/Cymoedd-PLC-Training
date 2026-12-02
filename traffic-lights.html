@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PLC Ladder Trainer</title>
+<title>Traffic Lights · PLC Trainer</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -30,7 +30,7 @@ header h1 span{color:var(--teal)}
 .tab b{display:block;font-size:13px}.tab small{font-size:12px;color:var(--mute)}
 .tab[aria-selected=true]{background:var(--teal);border-color:var(--teal);color:#fff}.tab[aria-selected=true] small{color:#e6fbfb}
 .tab.done b::after{content:" ✓";color:var(--good)}.tab[aria-selected=true].done b::after{color:#fff}
-main{display:grid;grid-template-columns:300px minmax(0,1fr) 380px;gap:14px;padding:14px max(2vw,12px);align-items:start}
+main{display:grid;grid-template-columns:300px minmax(0,1fr) 410px;gap:14px;padding:14px max(2vw,12px);align-items:start}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
 .col{display:grid;gap:14px}
 h2{font-size:20px;line-height:1.15;margin:0 0 8px}h3{font-size:15px;margin:14px 0 6px}
@@ -77,7 +77,8 @@ details summary{cursor:pointer;font-weight:600;font-size:14px}
 </head>
 <body>
 <header>
-  <h1>PLC Ladder Trainer <span>· S7-1200</span></h1>
+  <a class="btn sm" href="index.html" style="text-decoration:none;display:inline-flex;align-items:center">← All boards</a>
+  <h1>Traffic Lights <span>· S7-1200 ladder trainer</span></h1>
   <nav class="tabs" id="tabs" role="tablist"></nav>
 </header>
 <main>
@@ -124,6 +125,10 @@ details summary{cursor:pointer;font-weight:600;font-size:14px}
 </main>
 <div id="pop" role="dialog" aria-label="Edit instruction"></div>
 <script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const LED_HEX = { red: '#ff3b30', amber: '#ffb000', green: '#2bd96b' };
+function ledColors(c) { return { red: ['#ff3b30', '#4a1512'], amber: ['#ffb000', '#4a3510'], green: ['#2bd96b', '#123d22'] }[c]; }
 // ===== PLC ENGINE (S7-1200 style ladder) =====
 const DT = 10; // ms per simulated scan
 const SYS = { 'M1.0': 'FirstScan', 'M1.2': 'AlwaysTRUE', 'M1.3': 'AlwaysFALSE' };
@@ -373,6 +378,9 @@ function countBoxes(prog, kind) { return prog.networks.filter(n => n.box && (!ki
 function usesAddr(prog, a) {
   return allEls(prog).some(e => e.op === a) || prog.networks.some(n => n.box && [n.box.r, n.box.ld, n.box.cd].includes(a));
 }
+
+
+if (typeof module !== 'undefined' && module.exports) Object.assign(global, { DT, SYS, BOX_KIND, parseTime, fmtTime, isBitAddr, isMember, validBit, PLC, allEls, problems, Harness, patAt, segments, sec, checkCycle, countBoxes, usesAddr });
 
 // ===== Board: traffic lights =====
 const BOARDS = {
@@ -671,9 +679,59 @@ const MODELS = { TL1: modelTL1, TL2: modelTL2, TL3: modelTL3, TL4: modelTL4, TL5
 
 if (typeof module !== 'undefined') module.exports = { PLC, Harness, SCENARIOS, MODELS, FAULTS, BOARDS, problems, parseTime, fmtTime };
 
+function renderTraffic(card, board, setIn) {
+  const o = Object.fromEntries(board.outputs.map(x => [x.addr, x]));
+  const led = (a, x, y, lab, labSide = 'right') => {
+    const [on, off] = ledColors(o[a].col);
+    return `<g><circle id="led-${a.replace('.', '_')}" cx="${x}" cy="${y}" r="13" fill="${off}" stroke="#0b2a12" stroke-width="2" data-on="${on}" data-off="${off}"/>
+<circle cx="${x - 4}" cy="${y - 4}" r="3.5" fill="#fff" opacity=".35"/>
+<text x="${labSide === 'right' ? x + 22 : x}" y="${labSide === 'right' ? y + 4 : y + 28}" font-size="11" fill="var(--silk)" text-anchor="${labSide === 'right' ? 'start' : 'middle'}" font-family="IBM Plex Mono,monospace">${lab}</text>
+<text x="${x}" y="${y - 19}" font-size="9" fill="#cfe9d2" text-anchor="middle" font-family="IBM Plex Mono,monospace">%${a}</text></g>`;
+  };
+  const sect = (x, y, w, h, t, size = 12) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="var(--silk)" stroke-width="1.2"/><text x="${x + w / 2}" y="${y - 6}" font-size="${size}" fill="var(--silk)" text-anchor="middle" font-family="IBM Plex Mono,monospace" letter-spacing=".5">${t}</text>`;
+  const term = (x, y, lab, ids) => `<rect x="${x}" y="${y}" width="36" height="${ids.length * 17 + 6}" rx="3" fill="#1f7a3a" stroke="#0d3d1b"/>${ids.map((id, i) => `<circle cx="${x + 18}" cy="${y + 12 + i * 17}" r="5.5" fill="#9aa5a0" stroke="#4b5652"/><circle id="term-${id.replace('.', '_')}" cx="${x + 18}" cy="${y + 12 + i * 17}" r="2.2" fill="#4b5652"/>`).join('')}<text x="${x + 44}" y="${y + 15}" font-size="10" fill="var(--silk)" font-family="IBM Plex Mono,monospace">${ids[0]}</text><text x="${x + 44}" y="${y + ids.length * 17}" font-size="10" fill="var(--silk)" font-family="IBM Plex Mono,monospace">${ids[ids.length - 1]}</text><text x="${x - 6}" y="${y + ids.length * 8.5 + 6}" font-size="9" fill="var(--silk)" transform="rotate(-90 ${x - 6} ${y + ids.length * 8.5 + 6})" text-anchor="middle" font-family="IBM Plex Mono,monospace">${lab}</text>`;
+  const I8 = [0, 1, 2, 3, 4, 5, 6, 7].map(i => 'I0.' + i), Q8 = [0, 1, 2, 3, 4, 5, 6, 7].map(i => 'Q0.' + i);
+  card.innerHTML = `<h2 style="margin-bottom:10px">${esc(board.name)}</h2>
+<svg viewBox="0 0 420 440" role="img" aria-label="Virtual Traffic Light Simulator board">
+<defs><filter id="glow" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+<linearGradient id="pcbg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1d7432"/><stop offset="1" stop-color="#135423"/></linearGradient></defs>
+<rect x="2" y="2" width="416" height="436" rx="10" fill="url(#pcbg)" stroke="#0b3315" stroke-width="2"/>
+${[[22, 22], [398, 22], [22, 418], [398, 418]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="8" fill="#c9d1cc" stroke="#7d8a83"/><circle cx="${x}" cy="${y}" r="4" fill="#5d6a63"/>`).join('')}
+<rect x="62" y="16" width="62" height="18" rx="2" fill="#d1312b"/><text x="93" y="29" font-size="9" fill="#fff" text-anchor="middle" font-family="IBM Plex Mono,monospace">FUSE 1A</text>
+${term(26, 64, 'INPUTS', I8)}${term(26, 222, 'OUTPUTS', Q8)}
+${sect(112, 64, 130, 120, 'Crossing Button', 11)}
+<g id="xbtn" tabindex="0" role="button" aria-label="Crossing button, input I0.0" style="cursor:pointer">
+<rect x="152" y="92" width="52" height="52" rx="6" fill="#8e1c19"/><rect id="xbtnTop" x="155" y="94" width="46" height="46" rx="5" fill="#e0322c"/>
+<text x="177" y="160" font-size="10" fill="var(--silk)" text-anchor="middle" font-family="IBM Plex Mono,monospace">CROSSING · %I0.0</text></g>
+${sect(256, 64, 150, 120, 'Crossing Indicator', 11)}
+${led('Q0.6', 284, 104, 'DO NOT CROSS')}${led('Q0.7', 284, 152, 'SAFE TO CROSS')}
+${sect(112, 214, 130, 150, 'North/South', 14)}${sect(256, 214, 150, 150, 'East/West', 14)}
+${led('Q0.0', 146, 248, 'RED1')}${led('Q0.1', 146, 292, 'AMBER1')}${led('Q0.2', 146, 336, 'GREEN1')}
+${led('Q0.3', 290, 248, 'RED2')}${led('Q0.4', 290, 292, 'AMBER2')}${led('Q0.5', 290, 336, 'GREEN2')}
+<text x="112" y="398" font-size="13" fill="var(--silk)" font-family="IBM Plex Sans,sans-serif" font-weight="600">Coleg y Cymoedd</text>
+<text x="210" y="422" font-size="15" fill="var(--silk)" text-anchor="middle" font-family="IBM Plex Mono,monospace">Traffic Light Simulator</text>
+</svg><p class="small" style="margin:8px 0 0">Press and hold the red Crossing button to switch %I0.0 on.</p>`;
+  const b = $('xbtn');
+  const press = v => { setIn('I0.0', v); $('xbtnTop').setAttribute('fill', v ? '#ff6b5f' : '#e0322c'); $('xbtnTop').setAttribute('y', v ? 97 : 94); };
+  b.addEventListener('pointerdown', e => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch (x) { } press(true); });
+  ['pointerup', 'pointercancel'].forEach(ev => b.addEventListener(ev, () => press(false)));
+  b.addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); press(true); } });
+  b.addEventListener('keyup', e => { if (e.key === ' ' || e.key === 'Enter') press(false); });
+}
+
+function updateTraffic(q, inputs) {
+  BOARDS.traffic.outputs.forEach(o => {
+    const c = $('led-' + o.addr.replace('.', '_')); if (!c) return;
+    const on = q(o.addr);
+    c.setAttribute('fill', on ? c.dataset.on : c.dataset.off);
+    c.setAttribute('filter', on ? 'url(#glow)' : '');
+    const t = $('term-' + o.addr.replace('.', '_')); if (t) t.setAttribute('fill', on ? '#2bd96b' : '#4b5652');
+  });
+  const ti = $('term-I0_0'); if (ti) ti.setAttribute('fill', inputs['I0.0'] ? '#2bd96b' : '#4b5652');
+}
+const BOARD_VIEWS = { traffic: { render: renderTraffic, update: updateTraffic } };
+
 {
-const $ = id => document.getElementById(id);
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const store = {
   get(k) { try { return JSON.parse(localStorage.getItem('plcgym-cyc.' + k)); } catch (e) { return null; } },
   set(k, v) { try { localStorage.setItem('plcgym-cyc.' + k, JSON.stringify(v)); } catch (e) { } }
@@ -688,6 +746,7 @@ const inputs = {};
 let passed = store.get('passed') || {};
 
 function starter(id) {
+  if (typeof PAGE_STARTERS !== 'undefined' && PAGE_STARTERS[id]) return PAGE_STARTERS[id]();
   if (id === 'TL1') return { networks: [{ title: 'Start in Red', comment: '', groups: [{ branches: [[{ t: 'NO', op: 'M1.0' }]] }], coils: [{ type: 'S', op: 'M0.0' }], box: null }], mtags: { 'M0.0': 'State Red' } };
   if (scen && scen.fault) return FAULTS[0].make();
   return { networks: [], mtags: {} };
@@ -1039,45 +1098,8 @@ $('restartBtn').onclick = () => { if (running) { plc = new PLC(prog); } else set
 $('speed').onchange = e => speed = +e.target.value;
 
 // ---------- board ----------
-function ledColors(c) { return { red: ['#ff3b30', '#4a1512'], amber: ['#ffb000', '#4a3510'], green: ['#2bd96b', '#123d22'] }[c]; }
 function renderBoard() {
-  const o = Object.fromEntries(board.outputs.map(x => [x.addr, x]));
-  const led = (a, x, y, lab, labSide = 'right') => {
-    const [on, off] = ledColors(o[a].col);
-    return `<g><circle id="led-${a.replace('.', '_')}" cx="${x}" cy="${y}" r="13" fill="${off}" stroke="#0b2a12" stroke-width="2" data-on="${on}" data-off="${off}"/>
-<circle cx="${x - 4}" cy="${y - 4}" r="3.5" fill="#fff" opacity=".35"/>
-<text x="${labSide === 'right' ? x + 22 : x}" y="${labSide === 'right' ? y + 4 : y + 28}" font-size="11" fill="var(--silk)" text-anchor="${labSide === 'right' ? 'start' : 'middle'}" font-family="IBM Plex Mono,monospace">${lab}</text>
-<text x="${x}" y="${y - 19}" font-size="9" fill="#cfe9d2" text-anchor="middle" font-family="IBM Plex Mono,monospace">%${a}</text></g>`;
-  };
-  const sect = (x, y, w, h, t, size = 12) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="var(--silk)" stroke-width="1.2"/><text x="${x + w / 2}" y="${y - 6}" font-size="${size}" fill="var(--silk)" text-anchor="middle" font-family="IBM Plex Mono,monospace" letter-spacing=".5">${t}</text>`;
-  const term = (x, y, lab, ids) => `<rect x="${x}" y="${y}" width="36" height="${ids.length * 17 + 6}" rx="3" fill="#1f7a3a" stroke="#0d3d1b"/>${ids.map((id, i) => `<circle cx="${x + 18}" cy="${y + 12 + i * 17}" r="5.5" fill="#9aa5a0" stroke="#4b5652"/><circle id="term-${id.replace('.', '_')}" cx="${x + 18}" cy="${y + 12 + i * 17}" r="2.2" fill="#4b5652"/>`).join('')}<text x="${x + 44}" y="${y + 15}" font-size="10" fill="var(--silk)" font-family="IBM Plex Mono,monospace">${ids[0]}</text><text x="${x + 44}" y="${y + ids.length * 17}" font-size="10" fill="var(--silk)" font-family="IBM Plex Mono,monospace">${ids[ids.length - 1]}</text><text x="${x - 6}" y="${y + ids.length * 8.5 + 6}" font-size="9" fill="var(--silk)" transform="rotate(-90 ${x - 6} ${y + ids.length * 8.5 + 6})" text-anchor="middle" font-family="IBM Plex Mono,monospace">${lab}</text>`;
-  const I8 = [0, 1, 2, 3, 4, 5, 6, 7].map(i => 'I0.' + i), Q8 = [0, 1, 2, 3, 4, 5, 6, 7].map(i => 'Q0.' + i);
-  $('boardCard').innerHTML = `<h2 style="margin-bottom:10px">${esc(board.name)}</h2>
-<svg viewBox="0 0 420 440" role="img" aria-label="Virtual Traffic Light Simulator board">
-<defs><filter id="glow" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-<linearGradient id="pcbg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1d7432"/><stop offset="1" stop-color="#135423"/></linearGradient></defs>
-<rect x="2" y="2" width="416" height="436" rx="10" fill="url(#pcbg)" stroke="#0b3315" stroke-width="2"/>
-${[[22, 22], [398, 22], [22, 418], [398, 418]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="8" fill="#c9d1cc" stroke="#7d8a83"/><circle cx="${x}" cy="${y}" r="4" fill="#5d6a63"/>`).join('')}
-<rect x="62" y="16" width="62" height="18" rx="2" fill="#d1312b"/><text x="93" y="29" font-size="9" fill="#fff" text-anchor="middle" font-family="IBM Plex Mono,monospace">FUSE 1A</text>
-${term(26, 64, 'INPUTS', I8)}${term(26, 222, 'OUTPUTS', Q8)}
-${sect(112, 64, 130, 120, 'Crossing Button', 11)}
-<g id="xbtn" tabindex="0" role="button" aria-label="Crossing button, input I0.0" style="cursor:pointer">
-<rect x="152" y="92" width="52" height="52" rx="6" fill="#8e1c19"/><rect id="xbtnTop" x="155" y="94" width="46" height="46" rx="5" fill="#e0322c"/>
-<text x="177" y="160" font-size="10" fill="var(--silk)" text-anchor="middle" font-family="IBM Plex Mono,monospace">CROSSING · %I0.0</text></g>
-${sect(256, 64, 150, 120, 'Crossing Indicator', 11)}
-${led('Q0.6', 284, 104, 'DO NOT CROSS')}${led('Q0.7', 284, 152, 'SAFE TO CROSS')}
-${sect(112, 214, 130, 150, 'North/South', 14)}${sect(256, 214, 150, 150, 'East/West', 14)}
-${led('Q0.0', 146, 248, 'RED1')}${led('Q0.1', 146, 292, 'AMBER1')}${led('Q0.2', 146, 336, 'GREEN1')}
-${led('Q0.3', 290, 248, 'RED2')}${led('Q0.4', 290, 292, 'AMBER2')}${led('Q0.5', 290, 336, 'GREEN2')}
-<text x="112" y="398" font-size="13" fill="var(--silk)" font-family="IBM Plex Sans,sans-serif" font-weight="600">Coleg y Cymoedd</text>
-<text x="210" y="422" font-size="15" fill="var(--silk)" text-anchor="middle" font-family="IBM Plex Mono,monospace">Traffic Light Simulator</text>
-</svg><p class="small" style="margin:8px 0 0">Press and hold the red Crossing button to switch %I0.0 on.</p>`;
-  const b = $('xbtn');
-  const press = v => { inputs['I0.0'] = v; $('xbtnTop').setAttribute('fill', v ? '#ff6b5f' : '#e0322c'); $('xbtnTop').setAttribute('y', v ? 97 : 94); updateLive(); };
-  b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); press(true); });
-  ['pointerup', 'pointercancel'].forEach(ev => b.addEventListener(ev, () => press(false)));
-  b.addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); press(true); } });
-  b.addEventListener('keyup', e => { if (e.key === ' ' || e.key === 'Enter') press(false); });
+  BOARD_VIEWS[scen.board].render($('boardCard'), board, (addr, v) => { inputs[addr] = v; updateLive(); });
 }
 function renderTags() {
   const rows = [...board.inputs.map(i => [i.addr, i.name]), ...board.outputs.map(o => [o.addr, o.name]),
@@ -1086,14 +1108,7 @@ function renderTags() {
 }
 function updateLive() {
   const q = a => running && plc ? !!plc.mem[a] : false;
-  board.outputs.forEach(o => {
-    const c = $('led-' + o.addr.replace('.', '_')); if (!c) return;
-    const on = q(o.addr);
-    c.setAttribute('fill', on ? c.dataset.on : c.dataset.off);
-    c.setAttribute('filter', on ? 'url(#glow)' : '');
-    const t = $('term-' + o.addr.replace('.', '_')); if (t) t.setAttribute('fill', on ? '#2bd96b' : '#4b5652');
-  });
-  const ti = $('term-I0_0'); if (ti) ti.setAttribute('fill', inputs['I0.0'] ? '#2bd96b' : '#4b5652');
+  BOARD_VIEWS[scen.board].update(q, inputs);
   $('diLeds').innerHTML = [0, 1, 2, 3, 4, 5, 6, 7].map(i => `<span class="led${inputs['I0.' + i] ? ' on' : ''}">.${i}</span>`).join('');
   $('dqLeds').innerHTML = [0, 1, 2, 3, 4, 5, 6, 7].map(i => `<span class="led${q('Q0.' + i) ? ' on' : ''}">.${i}</span>`).join('');
   $('runLed').textContent = running ? 'RUN' : 'STOP'; $('runLed').className = 'led ' + (running ? 'run' : 'stopc');
@@ -1115,7 +1130,7 @@ function renderTabs() {
 $('tabs').onclick = e => { const b = e.target.closest('[data-s]'); if (b && b.dataset.s !== scen.id) load(b.dataset.s); };
 function renderBrief() {
   const allowed = scen.allow.map(a => ({ NO: 'NO contact', NC: 'NC contact', P: 'P edge', N: 'N edge', '=': 'Coil', S: 'Set', R: 'Reset', CMP: 'Comparators' }[a] || a)).join(' · ');
-  $('brief').innerHTML = `<p class="small" style="margin:0">${scen.id} · Traffic Light Simulator board</p><h2>${esc(scen.title)}</h2>${scen.brief}
+  $('brief').innerHTML = `<p class="small" style="margin:0">${scen.id} · ${esc(board.name)} board</p><h2>${esc(scen.title)}</h2>${scen.brief}
 ${scen.fault ? `<div class="row seg" style="margin:10px 0">${FAULTS.map((f, i) => `<button type="button" data-fault="${i}">${f.name}</button>`).join('')}</div><p class="small">Loading a fault replaces your program (Undo brings it back).</p>` : ''}
 <h3>Sequence</h3><table class="seq">${scen.seq.map(([a, b]) => `<tr><td>${esc(a)}</td><td>${esc(b)}</td></tr>`).join('')}</table>
 <h3>Instructions available</h3><p class="small" style="margin:0">${esc(allowed)}</p>`;
@@ -1127,8 +1142,8 @@ function drawChart(test) {
   let s = '';
   test.watch.forEach((a, i) => {
     const y = 4 + i * lane, isIn = a[0] === 'I';
-    const o = board.outputs.find(x => x.addr === a), col = isIn ? '#64748b' : ledColors(o.col)[0];
-    s += `<text x="0" y="${y + 12}" font-size="10" fill="var(--ink)" font-family="IBM Plex Mono,monospace">${esc((isIn ? board.inputs[0].name.split(' ')[0] : o.name).slice(0, 13))}</text>`;
+    const o = board.outputs.find(x => x.addr === a), col = isIn ? '#64748b' : LED_HEX[o.col];
+    s += `<text x="0" y="${y + 12}" font-size="10" fill="var(--ink)" font-family="IBM Plex Mono,monospace">${esc((isIn ? board.inputs.find(x => x.addr === a).name : o.name).slice(0, 13))}</text>`;
     s += `<line x1="${lab}" y1="${y + 14}" x2="${W - 6}" y2="${y + 14}" stroke="var(--line)"/>`;
     let start = null;
     tr.forEach((r, k) => {
@@ -1168,13 +1183,14 @@ function frame(now) {
   const dt = Math.min(250, now - last); last = now;
   if (running && plc) { acc += dt * speed; let n = 0; while (acc >= DT && n < 600) { plc.scan(inputs); acc -= DT; n++; } }
   else acc = 0;
+  if (BOARD_VIEWS[scen.board].tick) BOARD_VIEWS[scen.board].tick(dt * speed / 1000, a => running && plc ? !!plc.mem[a] : false, inputs);
   if (now - lastDraw > 110) { lastDraw = now; if (running) { updateLive(); refreshLadders(); } }
   let lastW = 0; new ResizeObserver(() => { const w = $('nets').clientWidth; if (Math.abs(w - lastW) > 20) { lastW = w; refreshLadders(); } }).observe($('nets'));
 requestAnimationFrame(frame);
 }
-board = BOARDS.traffic;
+board = BOARDS[SCENARIOS[0].board];
 const startId = store.get('scenario');
-load(SCENARIOS.some(s => s.id === startId) ? startId : 'TL1');
+load(SCENARIOS.some(s => s.id === startId) ? startId : SCENARIOS[0].id);
 let lastW = 0; new ResizeObserver(() => { const w = $('nets').clientWidth; if (Math.abs(w - lastW) > 20) { lastW = w; refreshLadders(); } }).observe($('nets'));
 requestAnimationFrame(frame);
 }

@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PLC Ladder Trainer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: workshop noticeboard — calm, clear, practical.
+   IDEA: the bench of trainer boards: each card is one PCB, lit when it is ready to use.
+   PICTURE: a row of green PCB tiles with a small drawing of each system.
+   COLOUR and TYPE: Siemens petrol teal + PCB green and silkscreen yellow; IBM Plex Sans / Mono, as in the trainers.
+   LAYOUT: title band, then a grid of board cards; stacks to one column on phones. */
+:root{color-scheme:light dark;--bg:light-dark(#eef2f3,#0d1a1f);--panel:light-dark(#fff,#13252c);--ink:light-dark(#0b2530,#e3eef0);--mute:light-dark(#5a6f76,#8ea6ad);--line:light-dark(#d5dfe2,#24414a);--teal:light-dark(#00838a,#2cc3c3);--silk:#f1df63;--good:light-dark(#15803d,#4ade80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+header.band{background:var(--panel);border-bottom:1px solid var(--line);padding-bottom:28px}
+.wrap{max-width:1180px;margin:0 auto}
+.kick{margin:0;color:var(--mute);font-size:14px}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05;margin:6px 0 12px;text-wrap:balance}
+h1 span{color:var(--teal)}
+.lead{max-width:64ch;margin:0;font-size:17px}
+.steps{display:flex;gap:10px 22px;flex-wrap:wrap;margin:18px 0 0;padding:0;list-style:none;font-size:14.5px;color:var(--mute)}
+.steps b{color:var(--ink)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:18px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden;display:flex;flex-direction:column;color:inherit;text-decoration:none;transition:transform .15s,box-shadow .15s}
+a.card:hover,a.card:focus-visible{transform:translateY(-3px);box-shadow:0 14px 30px rgb(0 0 0 / .14);outline:none;border-color:var(--teal)}
+a.card:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+.pcb{position:relative;height:150px;background:linear-gradient(135deg,#1d7432,#135423)}
+.pcb svg{position:absolute;inset:0;width:100%;height:100%}
+.soon .pcb{filter:grayscale(.75) brightness(.8)}
+.body{padding:16px 18px 18px;display:flex;flex-direction:column;gap:8px;flex:1}
+.body h2{margin:0;font-size:20px;line-height:1.2}
+.body p{margin:0;font-size:15px;color:var(--mute)}
+.meta{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:auto;padding-top:10px;border-top:1px solid var(--line);font-size:14px}
+.pill{border-radius:999px;padding:3px 10px;font-size:13px;font-weight:600;white-space:nowrap}
+.live{background:var(--teal);color:#fff}.later{background:var(--line);color:var(--mute)}
+.bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden;flex:1;max-width:140px}.bar i{display:block;height:100%;background:var(--good)}
+.prog{display:flex;align-items:center;gap:8px;color:var(--mute);white-space:nowrap}
+footer{color:var(--mute);font-size:14px}
+footer p{margin:0 0 6px;max-width:75ch}
+@media(prefers-reduced-motion:reduce){.card{transition:none}a.card:hover{transform:none}}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+  <p class="kick">Coleg y Cymoedd · Engineering · Siemens S7-1200</p>
+  <h1>PLC Ladder Trainer <span>· choose a board</span></h1>
+  <p class="lead">Practise ladder logic on virtual copies of the workshop trainer boards. Build your program, run it, watch the board respond, then press <b>Check my program</b> to see if it meets the task.</p>
+  <ul class="steps"><li><b>1</b> Pick a board</li><li><b>2</b> Work through its tasks in order</li><li><b>3</b> Get every check green, then show your assessor</li></ul>
+</div></header>
+<main class="band"><div class="wrap grid" id="grid"></div></main>
+<footer class="band" style="padding-top:0"><div class="wrap">
+  <p>Your programs and ticks are saved in this browser on this device only. Use the same computer and browser to carry on where you left off.</p>
+  <p>Addresses and tag names match the college trainer boards and TIA Portal (CPU 1215C DC/DC/DC).</p>
+</div></footer>
+<script>
+{
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let passed = {};
+try { passed = JSON.parse(localStorage.getItem('plcgym-cyc.passed')) || {}; } catch (e) { }
+const silk = 'fill="none" stroke="#f1df63" stroke-width="2"';
+const ART = {
+  rig: `<rect x="40" y="88" width="250" height="18" rx="4" fill="#1f2937"/><circle cx="52" cy="97" r="11" fill="#475569"/><circle cx="278" cy="97" r="11" fill="#475569"/><rect x="120" y="70" width="34" height="18" rx="3" fill="#94a3b8"/><rect x="186" y="72" width="26" height="16" rx="3" fill="#cbd5e1"/><rect x="300" y="30" width="16" height="66" rx="3" fill="#334155"/><circle cx="308" cy="44" r="6" fill="#ff3b30"/><circle cx="308" cy="62" r="6" fill="#ffb000"/><circle cx="308" cy="80" r="6" fill="#2bd96b"/><rect x="60" y="30" width="40" height="22" rx="4" ${silk}/><circle cx="80" cy="41" r="6" fill="#e0322c"/>`,
+  traffic: `<rect x="70" y="22" width="40" height="104" rx="8" fill="#111827"/><circle cx="90" cy="44" r="12" fill="#ff3b30"/><circle cx="90" cy="74" r="12" fill="#4a3510"/><circle cx="90" cy="104" r="12" fill="#123d22"/><rect x="150" y="22" width="40" height="104" rx="8" fill="#111827"/><circle cx="170" cy="44" r="12" fill="#4a1512"/><circle cx="170" cy="74" r="12" fill="#4a3510"/><circle cx="170" cy="104" r="12" fill="#2bd96b"/><rect x="226" y="40" width="64" height="64" rx="4" ${silk}/><rect x="244" y="58" width="28" height="28" rx="4" fill="#e0322c"/>`,
+  carpark: `<rect x="30" y="30" width="300" height="96" rx="8" fill="#3f4a52"/>${[0, 1, 2, 3, 4, 5].map(i => `<path d="M${110 + i * 34} 34V78" stroke="#f8fafc" stroke-width="2"/>`).join('')}<rect x="122" y="44" width="18" height="30" rx="5" fill="#2563eb"/><rect x="190" y="44" width="18" height="30" rx="5" fill="#f97316"/><path d="M30 104H330" stroke="#e2e8f0" stroke-dasharray="10 8"/><rect x="60" y="95" width="34" height="18" rx="5" fill="#e11d48"/><rect x="100" y="84" width="6" height="40" fill="#f8fafc"/><rect x="100" y="92" width="6" height="8" fill="#dc2626"/><rect x="100" y="108" width="6" height="8" fill="#dc2626"/>`,
+  garage: `<path d="M110 120V60L180 26L250 60V120" ${silk}/><rect x="130" y="66" width="100" height="54" fill="#cbd5e1"/>${[0, 1, 2, 3].map(i => `<path d="M130 ${78 + i * 12}H230" stroke="#94a3b8" stroke-width="2"/>`).join('')}`,
+  elevator: `<rect x="140" y="16" width="80" height="118" rx="4" ${silk}/>${[0, 1, 2].map(i => `<path d="M140 ${55 + i * 26}H220" stroke="#f1df63" opacity=".5"/>`).join('')}<rect x="158" y="84" width="44" height="34" rx="3" fill="#cbd5e1"/><path d="M180 16V84" stroke="#94a3b8" stroke-width="2"/><path d="M240 40l8-10 8 10M240 104l8 10 8-10" stroke="#f1df63" stroke-width="2" fill="none"/>`,
+  tank: `<path d="M140 24V120H220V24" ${silk}/><rect x="142" y="70" width="76" height="48" fill="#38bdf8" opacity=".85"/><path d="M142 70q19-6 38 0t38 0" stroke="#e0f2fe" fill="none"/><path d="M100 36H140" stroke="#94a3b8" stroke-width="6"/><path d="M220 110H262" stroke="#94a3b8" stroke-width="6"/><circle cx="232" cy="48" r="5" fill="#2bd96b"/><circle cx="232" cy="96" r="5" fill="#ffb000"/>`,
+  silo: `<path d="M120 24H200V92L170 122H150L120 92Z" ${silk}/><path d="M122 70H198V91L169 120H151L122 91Z" fill="#a78bfa" opacity=".8"/><path d="M160 30V82M146 82H174" stroke="#e2e8f0" stroke-width="3"/><path d="M90 30H120M200 40H232" stroke="#94a3b8" stroke-width="6"/>`
+};
+const BOARDS = [
+  { id: 'traffic', title: 'Traffic Lights', href: 'traffic-lights.html', blurb: 'States, timers and comparators: from a single set of lights to a crossroads with a pedestrian crossing.', tasks: ['TL1', 'TL2', 'TL3', 'TL4', 'TL5', 'TL6', 'TL7'] },
+  { id: 'carpark', title: 'Car Park', href: 'car-park.html', blurb: 'Barriers and counters: one car per opening, Spaces and Full lights, and a car park that never miscounts.', tasks: ['CP1', 'CP2', 'CP3', 'CP4'] },
+  { id: 'rig', title: 'Training Rig', blurb: 'Logic, timer and counter tests on the conveyor trainer, ending with the part counting conveyor.' },
+  { id: 'garage', title: 'Garage Door', blurb: 'Open, close and stop safely with limit switches.' },
+  { id: 'elevator', title: 'Elevator', blurb: 'Calling, travelling and stopping at the right floor.' },
+  { id: 'tank', title: 'Water Level Tank', blurb: 'Fill and drain control from level sensors.' },
+  { id: 'silo', title: 'Mixing Silo', blurb: 'Fill, mix and empty: a full batch sequence.' }
+];
+document.getElementById('grid').innerHTML = BOARDS.map(b => {
+  const live = !!b.href, n = live ? b.tasks.filter(t => passed[t]).length : 0, tot = live ? b.tasks.length : 0;
+  const inner = `<div class="pcb"><svg viewBox="0 0 360 150" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${ART[b.id]}<text x="14" y="140" font-size="11" fill="#f1df63" font-family="IBM Plex Mono,monospace">${esc(b.title)} Simulator</text></svg></div>
+<div class="body"><h2>${esc(b.title)}</h2><p>${esc(b.blurb)}</p>
+<div class="meta">${live ? `<span class="prog"><span class="bar"><i style="width:${tot ? n / tot * 100 : 0}%"></i></span>${n} of ${tot} tasks passed</span><span class="pill live">Open</span>` : `<span class="prog">${b.id === 'rig' ? 'In preparation' : 'Planned'}</span><span class="pill later">Coming soon</span>`}</div></div>`;
+  return live ? `<a class="card" href="${b.href}">${inner}</a>` : `<div class="card soon" aria-disabled="true">${inner}</div>`;
+}).join('');
+}
+</script>
+</body>
+</html>
