@@ -1,0 +1,1167 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Car Park · PLC Trainer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a workshop tool — calm, technical, exact, like TIA Portal on a good day.
+   IDEA: the student's bench: TIA program editor on the left, the college's own PCB trainer on the right.
+   PICTURE: the live ladder editor plus the green Traffic Light Simulator board, lit by the student's program.
+   COLOUR and TYPE: Siemens petrol teal on clean white/slate; PCB green + silkscreen yellow; IBM Plex Sans + Plex Mono for addresses.
+   LAYOUT: task brief | editor | board + CPU status; stacks board, task, editor on phones. */
+:root{color-scheme:light dark;
+--bg:light-dark(#eef2f3,#0d1a1f);--panel:light-dark(#ffffff,#13252c);--ink:light-dark(#0b2530,#e3eef0);--mute:light-dark(#5a6f76,#8ea6ad);
+--line:light-dark(#d5dfe2,#24414a);--teal:light-dark(#00838a,#2cc3c3);--tealbg:light-dark(#e0f3f3,#103a3d);
+--flow:#16a34a;--noflow:light-dark(#3b6fd1,#6f9bf0);--wire:light-dark(#22343a,#c4d4d8);--bad:light-dark(#c0262d,#ff6b6b);--good:light-dark(#15803d,#4ade80);
+--pcb:#17602a;--silk:#f1df63}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+button,select,input{font:inherit;color:inherit}
+.mono{font-family:"IBM Plex Mono",ui-monospace,monospace}
+header{background:var(--panel);border-bottom:1px solid var(--line);padding:10px max(2vw,12px);display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+header h1{font-size:19px;margin:0;font-weight:700;letter-spacing:-.01em;white-space:nowrap}
+header h1 span{color:var(--teal)}
+.tabs{display:flex;gap:6px;overflow-x:auto;flex:1;padding:2px}
+.tab{flex:none;border:1px solid var(--line);background:transparent;border-radius:8px;padding:6px 11px;cursor:pointer;min-height:40px;text-align:left;line-height:1.2}
+.tab b{display:block;font-size:13px}.tab small{font-size:12px;color:var(--mute)}
+.tab[aria-selected=true]{background:var(--teal);border-color:var(--teal);color:#fff}.tab[aria-selected=true] small{color:#e6fbfb}
+.tab.done b::after{content:" ✓";color:var(--good)}.tab[aria-selected=true].done b::after{color:#fff}
+main{display:grid;grid-template-columns:300px minmax(0,1fr) 410px;gap:14px;padding:14px max(2vw,12px);align-items:start}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+.col{display:grid;gap:14px}
+h2{font-size:20px;line-height:1.15;margin:0 0 8px}h3{font-size:15px;margin:14px 0 6px}
+.brief p,.brief li{font-size:14.5px}.brief ul{padding-left:18px;margin:6px 0}.hint{color:var(--mute);font-size:13.5px}
+table.seq{width:100%;border-collapse:collapse;font-size:13.5px}.seq td{border-top:1px solid var(--line);padding:5px 4px}.seq td+td{text-align:right;white-space:nowrap;color:var(--mute)}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:8px 12px;cursor:pointer;min-height:40px;white-space:nowrap}
+.btn:hover{border-color:var(--teal)}.btn:focus-visible,.tab:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--teal);outline-offset:1px}
+.btn.pri{background:var(--teal);border-color:var(--teal);color:#fff;font-weight:600}
+.btn.run{background:var(--flow);border-color:var(--flow);color:#fff;font-weight:600}.btn.stop{background:var(--bad);border-color:var(--bad);color:#fff;font-weight:600}
+.btn.sm{min-height:32px;padding:4px 9px;font-size:13px}
+select,input[type=text]{border:1px solid var(--line);background:var(--panel);border-radius:7px;padding:6px 8px;min-height:38px;font-size:16px}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;position:sticky;top:0;z-index:5;background:var(--bg);padding:6px 0 10px}
+.toolbar .sp{flex:1}
+.errs{border:1px solid var(--bad);color:var(--bad);border-radius:10px;padding:10px 14px;margin-bottom:12px;font-size:14px}.errs ul{margin:4px 0 0;padding-left:18px}
+.net{background:var(--panel);border:1px solid var(--line);border-radius:10px;margin-bottom:12px;overflow:hidden}
+.nethead{display:flex;gap:8px;align-items:center;padding:6px 10px;background:light-dark(#e9eff1,#183039);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.nethead b{font-size:14px;white-space:nowrap}.nethead input{flex:1;min-height:32px;font-size:14px;padding:3px 8px;min-width:120px}
+.nethead select{min-height:32px;font-size:13px;padding:2px 6px}
+.ladder{overflow-x:auto}.ladder svg{display:block}
+svg .el{cursor:pointer}svg .el:hover .hit{fill:var(--tealbg)}svg .el.sel .hit{fill:var(--tealbg);stroke:var(--teal)}
+svg .slot{cursor:pointer}svg .slot circle{fill:var(--panel);stroke:var(--teal)}svg .slot:hover circle{fill:var(--teal)}svg .slot:hover path{stroke:#fff}
+.empty{border:2px dashed var(--line);border-radius:12px;padding:30px;text-align:center;color:var(--mute)}
+#pop{position:absolute;z-index:50;width:300px;background:var(--panel);border:1px solid var(--teal);border-radius:12px;box-shadow:0 12px 40px rgb(0 0 0 / .22);padding:14px;display:none}
+#pop label{display:block;font-size:12.5px;color:var(--mute);margin:8px 0 3px}#pop select,#pop input{width:100%}
+#pop .row{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.seg{display:flex;gap:4px;flex-wrap:wrap}.seg button{flex:1;min-width:44px;min-height:36px;border:1px solid var(--line);background:var(--panel);border-radius:7px;cursor:pointer;font-size:13px}
+.seg button[aria-pressed=true]{background:var(--teal);color:#fff;border-color:var(--teal)}
+.res{list-style:none;padding:0;margin:8px 0 0;font-size:14px}.res li{padding:7px 0;border-top:1px solid var(--line);display:grid;grid-template-columns:22px minmax(0,1fr);gap:4px}
+.res .ok{color:var(--good);font-weight:700}.res .no{color:var(--bad);font-weight:700}.res .op{color:var(--mute)}.res small{display:block;color:var(--mute)}
+.verdict{font-weight:600;margin-top:10px;padding:10px 12px;border-radius:8px}.verdict.pass{background:light-dark(#dcfce7,#0f3a22);color:var(--good)}.verdict.fail{background:light-dark(#fee2e2,#43161a);color:var(--bad)}
+.board svg{width:100%;height:auto;display:block;border-radius:10px;touch-action:none}
+.cpu{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:13.5px;align-items:center}
+.leds{display:flex;gap:4px;flex-wrap:wrap}.led{width:20px;height:20px;border-radius:4px;background:light-dark(#d9e2e4,#203840);font:10px/20px "IBM Plex Mono",monospace;text-align:center;color:var(--mute)}
+.led.on{background:#22c55e;color:#04230f}.led.run{background:#22c55e}.led.stopc{background:#f59e0b}
+.watch{width:100%;border-collapse:collapse;font-size:13px}.watch td,.watch th{padding:4px;border-top:1px solid var(--line);text-align:left}.watch td:last-child,.watch th:last-child{text-align:right}
+.tags{width:100%;border-collapse:collapse;font-size:13px}.tags td{padding:3px 4px;border-top:1px solid var(--line)}.tags td:first-child{color:var(--teal);white-space:nowrap}
+.fig{position:relative;height:0;overflow:hidden}.chart svg{width:100%;display:block}
+.small{font-size:13px;color:var(--mute)}
+details summary{cursor:pointer;font-weight:600;font-size:14px}
+@media(max-width:1250px){main{grid-template-columns:minmax(0,1fr) 360px}#taskCol{grid-column:1/-1;grid-row:1}#taskCol{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}#taskCol{grid-template-columns:minmax(0,1fr);grid-row:2}#boardCol{grid-row:1}#edCol{grid-row:3}header h1{font-size:17px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Car Park <span>· S7-1200 ladder trainer</span></h1>
+  <nav class="tabs" id="tabs" role="tablist"></nav>
+</header>
+<main>
+  <section class="col" id="taskCol">
+    <div class="card brief" id="brief"></div>
+    <div class="card" id="checkCard">
+      <h2>Check your program</h2>
+      <p class="small">Runs your program on a fresh PLC at high speed and tests it against the specification.</p>
+      <button class="btn pri" id="checkBtn">Check my program</button>
+      <div id="results"></div>
+    </div>
+  </section>
+  <section id="edCol">
+    <div class="toolbar">
+      <button class="btn run" id="runBtn">▶ Run</button>
+      <button class="btn" id="restartBtn" title="Cold restart: clears memory, timers and counters">Restart</button>
+      <select id="speed" aria-label="Simulation speed"><option value="1">Speed ×1</option><option value="2">×2</option><option value="5">×5</option></select>
+      <span class="sp"></span>
+      <button class="btn" id="undoBtn">Undo</button>
+      <select id="copyFrom" aria-label="Start from another program"></select>
+      <button class="btn" id="clearBtn">Clear</button>
+      <button class="btn pri" id="addNet">+ Network</button>
+    </div>
+    <div id="errs"></div>
+    <div id="nets"></div>
+  </section>
+  <section class="col" id="boardCol">
+    <div class="card board" id="boardCard"></div>
+    <div class="card">
+      <div class="cpu">
+        <span>CPU 1215C</span><span><span class="led" id="runLed" style="display:inline-block;vertical-align:middle;width:44px;font-weight:600"></span></span>
+        <span>DI a</span><div class="leds" id="diLeds"></div>
+        <span>DQ a</span><div class="leds" id="dqLeds"></div>
+        <span>Scans</span><span class="mono" id="scanCount">0</span>
+        <span>Cycle</span><span class="mono">10 ms (simulated)</span>
+      </div>
+      <div id="watchBox"></div>
+    </div>
+    <div class="card">
+      <details><summary>Tag table</summary><table class="tags mono" id="tagTable"></table>
+      <p class="small">%M1.0–%M1.3 are the CPU system memory byte (FirstScan, AlwaysTRUE, AlwaysFALSE) and are read-only.</p></details>
+    </div>
+  </section>
+</main>
+<div id="pop" role="dialog" aria-label="Edit instruction"></div>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const LED_HEX = { red: '#ff3b30', amber: '#ffb000', green: '#2bd96b' };
+function ledColors(c) { return { red: ['#ff3b30', '#4a1512'], amber: ['#ffb000', '#4a3510'], green: ['#2bd96b', '#123d22'] }[c]; }
+// ===== PLC ENGINE (S7-1200 style ladder) =====
+const DT = 10; // ms per simulated scan
+const SYS = { 'M1.0': 'FirstScan', 'M1.2': 'AlwaysTRUE', 'M1.3': 'AlwaysFALSE' };
+const BOX_KIND = { TON: 'T', TOF: 'T', TP: 'T', TONR: 'T', CTU: 'C', CTD: 'C', CTUD: 'C' };
+
+function parseTime(s) {
+  if (s == null) return null;
+  s = String(s).trim().toUpperCase().replace(/_/g, '');
+  const m = s.match(/^T#(?:(\d+(?:\.\d+)?)D)?(?:(\d+(?:\.\d+)?)H)?(?:(\d+(?:\.\d+)?)M(?!S))?(?:(\d+(?:\.\d+)?)S)?(?:(\d+)MS)?$/);
+  if (!m || s === 'T#') return null;
+  const [, d, h, mi, se, ms] = m;
+  return Math.round((+d || 0) * 864e5 + (+h || 0) * 36e5 + (+mi || 0) * 6e4 + (+se || 0) * 1e3 + (+ms || 0));
+}
+function fmtTime(ms) {
+  ms = Math.max(0, Math.round(ms));
+  const s = Math.floor(ms / 1000), r = ms % 1000;
+  if (!s) return 'T#' + r + 'MS';
+  return 'T#' + s + 'S' + (r ? '_' + r + 'MS' : '');
+}
+function isBitAddr(op) { return /^[IQM]\d+\.[0-7]$/.test(op || ''); }
+function isMember(op) { return /^IEC_(Timer|Counter)_\d+_DB\.(Q|QU|QD|ET|CV)$/.test(op || ''); }
+function validBit(op) { return isBitAddr(op) || (isMember(op) && /\.(Q|QU|QD)$/.test(op)); }
+
+class PLC {
+  constructor(prog) {
+    this.prog = prog;
+    this.mem = {};          // bit image: 'I0.0' -> bool
+    this.inst = {};         // instance DBs
+    this.edge = new Map();  // edge memory per element
+    this.mon = new Map();   // monitoring data per element/coil/box
+    this.first = true; this.scans = 0; this.t = 0;
+    for (const n of prog.networks) if (n.box) this.inst[n.box.inst] = this.newInst(n.box);
+  }
+  newInst(b) {
+    return BOX_KIND[b.type] === 'T' ? { kind: 'T', Q: false, ET: 0, IN: false, run: false }
+      : { kind: 'C', QU: false, QD: false, CV: 0, pCU: false, pCD: false };
+  }
+  bit(op) {
+    if (!op) return false;
+    if (op === 'M1.0') return this.first;
+    if (op === 'M1.2') return true;
+    if (op === 'M1.3') return false;
+    if (isMember(op)) {
+      const [name, mb] = op.split('.');
+      const i = this.inst[name]; if (!i) return false;
+      if (mb === 'Q') return i.kind === 'T' ? i.Q : i.QU;
+      return !!i[mb];
+    }
+    return !!this.mem[op];
+  }
+  val(op, dtype) {
+    if (isMember(op)) {
+      const [name, mb] = op.split('.');
+      const i = this.inst[name]; if (!i) return 0;
+      return i[mb] | 0;
+    }
+    if (dtype === 'Time') { const t = parseTime(op); return t == null ? 0 : t; }
+    const n = parseInt(op, 10); return isNaN(n) ? 0 : n;
+  }
+  setBit(op, v) { if (isBitAddr(op) && !SYS[op] && op[0] !== 'I') this.mem[op] = !!v; }
+  contact(el) {
+    let c;
+    switch (el.t) {
+      case 'NO': c = this.bit(el.op); break;
+      case 'NC': c = !this.bit(el.op); break;
+      case 'P': case 'N': {
+        const v = this.bit(el.op), prev = !!this.edge.get(el);
+        this.edge.set(el, v);
+        c = el.t === 'P' ? (v && !prev) : (!v && prev); break;
+      }
+      case 'CMP': {
+        const dt = el.dtype || (/\.ET$/.test(el.a) ? 'Time' : 'Int');
+        const a = this.val(el.a, dt), b = this.val(el.b, dt);
+        c = { '==': a === b, '<>': a !== b, '>=': a >= b, '<=': a <= b, '>': a > b, '<': a < b }[el.cmp];
+        break;
+      }
+      default: c = false;
+    }
+    return !!c;
+  }
+  runBox(b, IN, dt) {
+    const i = this.inst[b.inst] || (this.inst[b.inst] = this.newInst(b));
+    const PT = parseTime(b.pt) || 0, PV = parseInt(b.pv, 10) || 0;
+    switch (b.type) {
+      case 'TON':
+        if (IN) { i.ET = i.IN ? Math.min(PT, i.ET + dt) : 0; i.Q = i.ET >= PT; }
+        else { i.ET = 0; i.Q = false; }
+        break;
+      case 'TOF':
+        if (IN) { i.ET = 0; i.Q = true; i.run = false; }
+        else if (i.IN || i.run) { i.run = true; i.ET = i.IN ? 0 : Math.min(PT, i.ET + dt); if (i.ET >= PT) { i.Q = false; i.run = false; } }
+        break;
+      case 'TP':
+        if (i.run) { i.ET = Math.min(PT, i.ET + dt); if (i.ET >= PT) { i.run = false; i.Q = false; } }
+        else if (IN && !i.IN && !i.Q && (i.ET === 0 || i.ET >= PT)) { i.run = true; i.Q = PT > 0; i.ET = 0; }
+        if (!i.run && !IN && i.ET >= PT) i.ET = 0;
+        break;
+      case 'TONR':
+        if (this.bit(b.r)) { i.ET = 0; i.Q = false; }
+        else { if (IN && i.IN) i.ET = Math.min(PT, i.ET + dt); i.Q = i.ET >= PT; }
+        break;
+      case 'CTU':
+        if (this.bit(b.r)) i.CV = 0; else if (IN && !i.pCU && i.CV < 32767) i.CV++;
+        i.pCU = IN; i.QU = i.CV >= PV; break;
+      case 'CTD':
+        if (this.bit(b.ld)) i.CV = PV; else if (IN && !i.pCD && i.CV > -32768) i.CV--;
+        i.pCD = IN; i.QD = i.CV <= 0; break;
+      case 'CTUD': {
+        const cd = this.bit(b.cd);
+        if (this.bit(b.r)) i.CV = 0;
+        else if (this.bit(b.ld)) i.CV = PV;
+        else {
+          if (IN && !i.pCU && i.CV < 32767) i.CV++;
+          if (cd && !i.pCD && i.CV > -32768) i.CV--;
+        }
+        i.pCU = IN; i.pCD = cd; i.QU = i.CV >= PV; i.QD = i.CV <= 0; break;
+      }
+    }
+    i.IN = IN;
+    if (i.kind === 'T') return i.Q;
+    return b.type === 'CTD' ? i.QD : i.QU;
+  }
+  scan(inputs, dt = DT) {
+    for (const k in inputs) if (k[0] === 'I') this.mem[k] = !!inputs[k];
+    const mon = this.mon; mon.clear();
+    for (const n of this.prog.networks) {
+      let p = true;
+      for (const g of n.groups) {
+        const gin = p; let gout = false;
+        for (const br of g.branches) {
+          let q = gin;
+          for (const el of br) {
+            const c = this.contact(el); const inP = q; q = q && c;
+            mon.set(el, { in: inP, out: q, c });
+          }
+          mon.set(br, q); gout = gout || q;
+        }
+        mon.set(g, { in: gin, out: gout }); p = gout;
+      }
+      mon.set(n, p);
+      let cp = p;
+      if (n.box) { cp = this.runBox(n.box, p, dt); mon.set(n.box, { in: p, out: cp }); }
+      for (const c of n.coils) {
+        if (c.type === '=') this.setBit(c.op, cp);
+        else if (c.type === 'S' && cp) this.setBit(c.op, true);
+        else if (c.type === 'R' && cp) this.setBit(c.op, false);
+        mon.set(c, cp);
+      }
+    }
+    this.first = false; this.scans++; this.t += dt;
+    const out = {};
+    for (const k in this.mem) if (k[0] === 'Q') out[k] = this.mem[k];
+    return out;
+  }
+}
+
+// ===== Program helpers =====
+function allEls(prog) {
+  const r = [];
+  prog.networks.forEach(n => n.groups.forEach(g => g.branches.forEach(b => b.forEach(e => r.push(e)))));
+  return r;
+}
+function problems(prog, board) {
+  const errs = [];
+  const used = new Set(prog.networks.filter(n => n.box).map(n => n.box.inst));
+  prog.networks.forEach((n, ni) => {
+    const where = 'Network ' + (ni + 1);
+    if (!n.coils.length && !n.box) errs.push(where + ': rung has no output (coil or box).');
+    n.groups.forEach(g => g.branches.forEach(b => b.forEach(e => {
+      if (e.t === 'CMP') {
+        if (!isMember(e.a)) errs.push(where + ': comparator IN1 must be a timer ET or counter CV.');
+        else if (!used.has(e.a.split('.')[0])) errs.push(where + ': ' + e.a + ' does not exist.');
+        const dt = /\.ET$/.test(e.a) ? 'Time' : 'Int';
+        if (dt === 'Time' && parseTime(e.b) == null) errs.push(where + ': comparator IN2 needs a time like T#5S.');
+        if (dt === 'Int' && !/^-?\d+$/.test(String(e.b).trim())) errs.push(where + ': comparator IN2 needs a whole number.');
+      } else if (!validBit(e.op)) errs.push(where + ': a contact has no valid address.');
+      else if (isMember(e.op) && !used.has(e.op.split('.')[0])) errs.push(where + ': ' + e.op + ' does not exist.');
+    })));
+    n.coils.forEach(c => {
+      if (!isBitAddr(c.op)) errs.push(where + ': a coil has no valid address.');
+      else if (c.op[0] === 'I') errs.push(where + ': a coil cannot write to an input (' + c.op + ').');
+      else if (SYS[c.op]) errs.push(where + ': ' + c.op + ' is a system memory bit and is read-only.');
+    });
+    if (n.box) {
+      const b = n.box;
+      if (BOX_KIND[b.type] === 'T' && !parseTime(b.pt)) errs.push(where + ': ' + b.type + ' needs a preset time PT, e.g. T#5S.');
+      if (BOX_KIND[b.type] === 'C' && !/^\d+$/.test(String(b.pv).trim())) errs.push(where + ': ' + b.type + ' needs a preset value PV.');
+    }
+  });
+  const insts = prog.networks.filter(n => n.box).map(n => n.box.inst);
+  const dup = insts.filter((x, i) => insts.indexOf(x) !== i);
+  if (dup.length) errs.push('Instance ' + dup[0] + ' is used by more than one block — each timer/counter needs its own DB.');
+  return errs;
+}
+
+// ===== Test harness =====
+class Harness {
+  constructor(prog, board) {
+    this.plc = new PLC(prog); this.inp = {}; this.t = 0; this.trace = [];
+    for (const i of board.inputs) this.inp[i.addr] = !!i.nc;
+  }
+  set(a, v) { this.inp[a] = v; }
+  run(ms) {
+    const n = Math.round(ms / DT);
+    for (let k = 0; k < n; k++) {
+      const out = this.plc.scan(this.inp); this.t += DT;
+      this.trace.push({ t: this.t, q: { ...out }, i: { ...this.inp } });
+    }
+  }
+  q(a) { return !!this.plc.mem[a]; }
+  pat(addrs) { return addrs.map(a => this.q(a) ? 1 : 0).join(''); }
+  press(a, ms = 300) { this.set(a, true); this.run(ms); this.set(a, false); }
+}
+function patAt(rec, addrs) { return addrs.map(a => rec.q[a] ? 1 : 0).join(''); }
+function segments(trace, addrs, from = 0, to = Infinity) {
+  const segs = [];
+  for (const r of trace) {
+    if (r.t <= from || r.t > to) continue;
+    const p = patAt(r, addrs), last = segs[segs.length - 1];
+    if (last && last.p === p) last.end = r.t; else segs.push({ p, start: r.t - DT, end: r.t });
+  }
+  // remove single-scan glitches (< 60 ms) then re-merge
+  const clean = [];
+  for (const s of segs) {
+    if (s.end - s.start < 60 && clean.length) { clean[clean.length - 1].end = s.end; continue; }
+    const last = clean[clean.length - 1];
+    if (last && last.p === s.p) last.end = s.end; else clean.push({ ...s });
+  }
+  clean.forEach(s => s.d = (s.end - s.start) / 1000);
+  return clean;
+}
+const sec = x => (Math.round(x * 10) / 10) + ' s';
+function checkCycle(segs, cycle, names, minSegs, tol = 0.3, startIdx = 0) {
+  const nm = p => names[p] || ('outputs ' + p);
+  if (!segs.length) return 'Nothing happened on the outputs.';
+  for (let i = 0; i < segs.length; i++) {
+    const s = segs[i], e = cycle[(startIdx + i) % cycle.length], last = i === segs.length - 1;
+    if (s.p !== e.p) return i === 0 ? ('Expected ' + nm(e.p) + ' to start with, but saw ' + nm(s.p) + '.')
+      : ('After ' + nm(segs[i - 1].p) + ' expected ' + nm(e.p) + ', but saw ' + nm(s.p) + '.');
+    if (last) { if (s.d > e.d + tol) return nm(s.p) + ' stayed on for ' + sec(s.d) + ' and never changed — expected ' + sec(e.d) + '.'; }
+    else if (Math.abs(s.d - e.d) > tol) return nm(s.p) + ' lasted ' + sec(s.d) + ', expected ' + sec(e.d) + '.';
+  }
+  if (segs.length < minSegs) return 'The sequence stopped early.';
+  return null;
+}
+function countBoxes(prog, kind) { return prog.networks.filter(n => n.box && (!kind || BOX_KIND[n.box.type] === kind)).length; }
+function usesAddr(prog, a) {
+  return allEls(prog).some(e => e.op === a) || prog.networks.some(n => n.box && [n.box.r, n.box.ld, n.box.cd].includes(a));
+}
+
+
+if (typeof module !== 'undefined' && module.exports) Object.assign(global, { DT, SYS, BOX_KIND, parseTime, fmtTime, isBitAddr, isMember, validBit, PLC, allEls, problems, Harness, patAt, segments, sec, checkCycle, countBoxes, usesAddr });
+
+// ===== Board: car park =====
+const BOARDS = {
+  carpark: {
+    name: 'Car Park Simulator',
+    inputs: [{ addr: 'I0.0', name: 'Entry Sensor', kind: 'button' }, { addr: 'I0.1', name: 'Exit Sensor', kind: 'button' }],
+    outputs: [
+      { addr: 'Q0.0', name: 'Entry Barrier Open', col: 'green' }, { addr: 'Q0.1', name: 'Entry Barrier Close', col: 'red' },
+      { addr: 'Q0.2', name: 'Exit Barrier Close', col: 'red' }, { addr: 'Q0.3', name: 'Exit Barrier Open', col: 'green' },
+      { addr: 'Q0.4', name: 'Spaces Light', col: 'green' }, { addr: 'Q0.5', name: 'Full Light', col: 'red' }
+    ]
+  }
+};
+const CAP = 6;
+
+// ---------- test helpers ----------
+function rises(trace, a, from = 0, to = Infinity) {
+  let n = 0, prev = false;
+  for (const r of trace) { const v = !!r.q[a]; if (r.t > from && r.t <= to && v && !prev) n++; prev = v; }
+  return n;
+}
+function openTimes(trace, a) { return segments(trace, [a]).filter(s => s.p === '1'); }
+function overlap(trace, open, close, label) {
+  let run = 0;
+  for (const r of trace) {
+    const bad = !!r.q[open] === !!r.q[close];
+    run = bad ? run + 1 : 0;
+    if (run > 1) return label + ' Open and Close were ' + (r.q[open] ? 'both on' : 'both off') + ' at ' + sec(r.t / 1000) + '. Close must be on whenever Open is off.';
+  }
+  return null;
+}
+function strictOverlap(trace) {
+  for (const r of trace) if ((r.q['Q0.0'] && r.q['Q0.1']) || (r.q['Q0.3'] && r.q['Q0.2'])) return 'Open and Close were on together for one scan at ' + sec(r.t / 1000) + ' — put each Close network after its Open network.';
+  return null;
+}
+function barrierTests(prog, board, open, close, sens, label) {
+  const h = new Harness(prog, board); h.run(500);
+  const r = [];
+  const rest = h.q(close) && !h.q(open);
+  r.push({ name: label + ' barrier rests closed', err: rest ? null : 'With nothing pressed, ' + label + ' Barrier Close should be on and Open off.' });
+  h.press(sens, 200); h.run(5000);
+  const o = openTimes(h.trace, open);
+  let err = null;
+  if (!o.length) err = 'A press of the ' + label + ' Sensor did not open the barrier.';
+  else if (o[0].start > 700) err = 'The barrier took ' + sec(o[0].start / 1000 - 0.5) + ' to open.';
+  else if (Math.abs(o[0].d - 3) > 0.2) err = 'The barrier stayed open for ' + sec(o[0].d) + ', expected 3 s.';
+  else if (o.length > 1) err = 'The barrier opened more than once from one press.';
+  r.push({ name: label + ' barrier: one press opens it for 3 s', err, trace: h.trace, watch: [sens, open, close] });
+  r.push({ name: label + ' Close is always the opposite of Open', err: overlap(h.trace, open, close, label) });
+  const h2 = new Harness(prog, board); h2.run(300); h2.set(sens, true); h2.run(10000); h2.set(sens, false); h2.run(500);
+  const n = rises(h2.trace, open);
+  r.push({ name: 'Holding the ' + label + ' Sensor opens the barrier only once', err: n === 1 ? null : n === 0 ? 'Holding the sensor did not open the barrier at all.' : n < 10 ? 'Holding the sensor for 10 s opened the barrier ' + n + ' times — a car waiting at the barrier would be counted ' + n + ' times. Use a P (positive edge) contact.' : 'The ' + label + ' Barrier Open output flickered on and off ' + n + ' times — check which output each rung writes to.', trace: n === 1 ? undefined : h2.trace, watch: [sens, open, close] });
+  return r;
+}
+const enter = h => { h.press('I0.0', 200); h.run(3800); };
+const leave = h => { h.press('I0.1', 200); h.run(3800); };
+const full = h => h.q('Q0.5') && !h.q('Q0.4');
+const spaces = h => h.q('Q0.4') && !h.q('Q0.5');
+function countingTests(prog, board, refuse) {
+  const r = [];
+  const h = new Harness(prog, board); h.run(500);
+  r.push({ name: 'Empty car park shows Spaces', err: spaces(h) ? null : 'At start-up the Spaces Light should be on and the Full Light off.' });
+  let err = null;
+  for (let k = 1; k <= CAP && !err; k++) {
+    enter(h);
+    if (k < CAP && !spaces(h)) err = 'After ' + k + ' car' + (k > 1 ? 's' : '') + ' the car park showed Full — it holds ' + CAP + '.';
+    if (k === CAP && !full(h)) err = 'After ' + CAP + ' cars the Full Light should be on and Spaces off.';
+  }
+  if (!err) { leave(h); if (!spaces(h)) err = 'After one car left a full car park, Spaces should come back on.'; }
+  r.push({ name: CAP + ' cars fill it; one leaving frees a space', err, trace: h.trace, watch: ['I0.0', 'I0.1', 'Q0.0', 'Q0.3', 'Q0.4', 'Q0.5'] });
+  const h2 = new Harness(prog, board); h2.run(300); leave(h2); leave(h2);
+  let n = 0; while (n < CAP + 2 && !full(h2)) { enter(h2); n++; }
+  r.push({ name: 'Leaving an empty car park does not make the count negative', err: n === CAP ? null : (n > CAP ? 'After two exits from an empty car park, ' + n + ' cars got in before Full came on — the count went below zero. Only count down when CV > 0.' : 'The car park showed Full after only ' + n + ' cars.'), trace: n === CAP ? undefined : h2.trace, watch: ['I0.0', 'I0.1', 'Q0.0', 'Q0.3', 'Q0.5'] });
+  const h3 = new Harness(prog, board); h3.run(300); h3.set('I0.0', true); h3.run(10000); h3.set('I0.0', false); h3.run(500);
+  let m = 1; while (m < CAP + 2 && !full(h3)) { enter(h3); m++; }
+  r.push({ name: 'A car waiting at the entry is counted once', err: m === CAP ? null : 'With the Entry Sensor held for 10 s, the car park showed Full after ' + m + ' cars instead of ' + CAP + '.' });
+  if (refuse) {
+    const h4 = new Harness(prog, board); h4.run(300);
+    for (let k = 1; k < CAP; k++) enter(h4);
+    const t6 = h4.t; enter(h4);
+    const o6 = openTimes(h4.trace, 'Q0.0').filter(s => s.start >= t6);
+    r.push({ name: 'The ' + CAP + 'th car still gets its full 3 s', err: o6.length && Math.abs(o6[0].d - 3) <= 0.2 ? null : 'When the last space was taken the entry barrier was open for ' + (o6.length ? sec(o6[0].d) : '0 s') + ' — it slammed on the car. Block only new openings, not the seal-in.', trace: h4.trace, watch: ['I0.0', 'Q0.0', 'Q0.1', 'Q0.5'] });
+    const t7 = h4.t; h4.press('I0.0', 200); h4.run(4000);
+    const r7 = rises(h4.trace, 'Q0.0', t7);
+    r.push({ name: 'Entry barrier stays down when full', err: r7 ? 'The entry barrier opened for a 7th car while the car park was full.' : null });
+    const t8 = h4.t; leave(h4);
+    const ex = rises(h4.trace, 'Q0.3', t8);
+    const t9 = h4.t; enter(h4);
+    const en = rises(h4.trace, 'Q0.0', t9);
+    r.push({ name: 'Exit always opens; then the next car can enter', err: !ex ? 'The exit barrier did not open while the car park was full.' : !en ? 'After a car left, the next car was still refused.' : null });
+    const h5 = new Harness(prog, board); h5.run(300); leave(h5);
+    r.push({ name: 'Exit opens even when the car park is empty', err: rises(h5.trace, 'Q0.3') ? null : 'The exit barrier should always open when the Exit Sensor is pressed.' });
+  }
+  return r;
+}
+const BOTH = (prog, board) => [...barrierTests(prog, board, 'Q0.0', 'Q0.1', 'I0.0', 'Entry'), ...barrierTests(prog, board, 'Q0.3', 'Q0.2', 'I0.1', 'Exit')];
+function strictExt(prog, board) {
+  const h = new Harness(prog, board); h.run(300); h.press('I0.0', 200); h.run(500); h.press('I0.1', 200); h.run(5000);
+  return { name: 'Extension: Open and Close never overlap, even for one scan', optional: true, err: strictOverlap(h.trace) };
+}
+const CP_SEQ_BARRIER = [['Rest', 'Close on, Open off'], ['Sensor pressed', 'Open on, Close off'], ['After 3 s', 'Open off, Close on'], ['Sensor held', 'opens once only']];
+
+const SCENARIOS = [
+  {
+    id: 'CP1', title: 'Entry and exit barriers', board: 'carpark',
+    allow: ['NO', 'NC', 'P', 'N', '=', 'S', 'R', 'TON', 'TOF', 'TP'],
+    brief: `<p>Program both barriers. A press of the <b>Entry Sensor</b> (I0.0) opens the entry barrier for <b>3 s</b>, then it closes. The <b>Exit Sensor</b> (I0.1) does the same for the exit barrier.</p>
+<ul><li>Each barrier has two outputs. <b>Close</b> must be on whenever <b>Open</b> is off — they must never be on together.</li>
+<li>Watch the addresses: the exit barrier is <b>Q0.2 Close</b> and <b>Q0.3 Open</b> — the other way round from the entry barrier.</li>
+<li>A car sitting on the sensor holds it on. Holding the sensor must open the barrier <b>once</b>, not over and over.</li></ul>
+<p class="hint">Hint: try a normal contact for the sensor first and hold the button. Watch what happens each time the timer finishes — then try a P contact.</p>`,
+    seq: CP_SEQ_BARRIER,
+    tests: (p, b) => [...BOTH(p, b), strictExt(p, b)]
+  },
+  {
+    id: 'CP2', title: 'Counting cars', board: 'carpark',
+    allow: ['NO', 'NC', 'P', 'N', '=', 'S', 'R', 'CMP', 'TON', 'TOF', 'TP', 'CTU', 'CTD', 'CTUD'],
+    brief: `<p>Add a <b>CTUD</b> counter to your CP1 barriers to count the cars in the car park. It holds <b>${CAP} cars</b>.</p>
+<ul><li>Count <b>up</b> when the entry barrier opens and <b>down</b> when the exit barrier opens.</li>
+<li><b>Spaces Light</b> (Q0.4) on while there is room; <b>Full Light</b> (Q0.5) on when ${CAP} cars are in. Never both.</li>
+<li>The count must never go below zero — someone can press the Exit Sensor when the car park is empty.</li>
+<li>In this task the entry barrier still opens when full — that comes in CP3.</li></ul>
+<p class="hint">Test it: press Exit twice on an empty car park, then count how many cars get in before Full comes on. Box inputs such as CD take a single bit, so build any extra conditions in a network above and use a memory bit.</p>`,
+    seq: [['Start-up', 'Spaces on'], ['Car enters', 'CV + 1'], ['Car leaves', 'CV − 1 (not below 0)'], ['CV = ' + CAP, 'Full on, Spaces off']],
+    tests: (p, b) => [...BOTH(p, b).filter(t => /one press/.test(t.name)), ...countingTests(p, b, false)]
+  },
+  {
+    id: 'CP3', title: 'Full car park', board: 'carpark',
+    allow: ['NO', 'NC', 'P', 'N', '=', 'S', 'R', 'CMP', 'TON', 'TOF', 'TP', 'CTU', 'CTD', 'CTUD'],
+    brief: `<p>The complete car park. Build on CP2 so the entry barrier <b>will not open when the car park is full</b>.</p>
+<ul><li>Capacity ${CAP}. Barriers open for 3 s. Close = NOT Open.</li>
+<li>The exit barrier <b>always</b> opens, full or empty.</li>
+<li>The car that takes the last space must still get its full 3 s — the barrier must not drop on it.</li>
+<li>No negative counts, and a car waiting on a sensor is counted once.</li></ul>
+<p class="hint">Think about <i>where</i> the "full" contact goes in the entry barrier rung: blocking a new opening is different from breaking the seal-in.</p>`,
+    seq: [['Not full', 'entry opens 3 s'], ['Full', 'entry stays down'], ['Exit', 'always opens 3 s'], ['After an exit', 'next car can enter']],
+    tests: (p, b) => [...BOTH(p, b).filter(t => /one press|Holding/.test(t.name)), ...countingTests(p, b, true), strictExt(p, b)]
+  },
+  {
+    id: 'CP4', title: 'Fault-finding', board: 'carpark', fault: true,
+    allow: ['NO', 'NC', 'P', 'N', '=', 'S', 'R', 'CMP', 'TON', 'TOF', 'TP', 'CTU', 'CTD', 'CTUD'],
+    brief: `<p>This full car park program <b>nearly</b> works. Each fault below is a mistake found in real student programs. Choose one, run the car park, find the symptom, then find and fix the cause.</p>
+<ul><li>Use the animation: does the number of cars match the PLC's counter value (CV)?</li>
+<li>Record the symptom, the cause and your fix.</li>
+<li>The program passes when it meets the CP3 specification again.</li></ul>`,
+    seq: [['Fault A', 'count goes wrong'], ['Fault B', 'count goes wrong'], ['Fault C', 'barrier behaviour'], ['Fault D', 'barrier behaviour']],
+    tests: (p, b) => SCENARIOS[2].tests(p, b)
+  }
+];
+
+// ===== Model answers =====
+const C = (cmp, b, a = 'IEC_Counter_0_DB.CV') => ({ t: 'CMP', cmp, a, b, dtype: 'Int' });
+const NO = op => ({ t: 'NO', op }), NCc = op => ({ t: 'NC', op }), P = op => ({ t: 'P', op });
+const G = (...brs) => ({ branches: brs });
+const S1 = el => G([el]);
+const net = (groups, coils, box = null, title = '') => ({ title, comment: '', groups, coils, box });
+const coil = (type, op) => ({ type, op });
+const TON = (i, pt) => ({ type: 'TON', inst: 'IEC_Timer_' + i + '_DB', pt });
+function modelCP1() {
+  return { networks: [
+    net([G([P('I0.0')], [NO('Q0.0')]), S1(NCc('IEC_Timer_0_DB.Q'))], [coil('=', 'Q0.0')], null, 'Entry barrier open (one opening per arrival)'),
+    net([S1(NO('Q0.0'))], [], TON(0, 'T#3S'), 'Entry barrier open time'),
+    net([S1(NCc('Q0.0'))], [coil('=', 'Q0.1')], null, 'Entry barrier closed whenever not open'),
+    net([G([P('I0.1')], [NO('Q0.3')]), S1(NCc('IEC_Timer_1_DB.Q'))], [coil('=', 'Q0.3')], null, 'Exit barrier open'),
+    net([S1(NO('Q0.3'))], [], TON(1, 'T#3S'), 'Exit barrier open time'),
+    net([S1(NCc('Q0.3'))], [coil('=', 'Q0.2')], null, 'Exit barrier closed whenever not open')], mtags: {} };
+}
+function modelCP2() {
+  const m = modelCP1();
+  m.networks.push(
+    net([S1(NO('Q0.3')), S1(C('>', '0'))], [coil('=', 'M0.1')], null, 'Count down only if there is a car to leave'),
+    net([S1(NO('Q0.0'))], [], { type: 'CTUD', inst: 'IEC_Counter_0_DB', pv: String(CAP), cd: 'M0.1', r: '', ld: '' }, 'Cars in the car park'),
+    net([S1(NO('IEC_Counter_0_DB.QU'))], [coil('=', 'Q0.5')], null, 'Full'),
+    net([S1(NCc('IEC_Counter_0_DB.QU'))], [coil('=', 'Q0.4')], null, 'Spaces'));
+  m.mtags = { 'M0.1': 'Exit count' };
+  return m;
+}
+function modelCP3() {
+  const m = modelCP2();
+  m.networks[0] = net([G([P('I0.0'), NCc('IEC_Counter_0_DB.QU')], [NO('Q0.0')]), S1(NCc('IEC_Timer_0_DB.Q'))], [coil('=', 'Q0.0')], null, 'Entry barrier: new opening only if not full');
+  return m;
+}
+const FAULTS = [
+  { name: 'Fault A', make() { const m = modelCP3(); m.networks[6].groups[1].branches[0][0].cmp = '>='; return m; } },
+  { name: 'Fault B', make() { const m = modelCP3(); m.networks[0].groups[0].branches[0][0].t = 'NO'; return m; } },
+  { name: 'Fault C', make() { const m = modelCP3(); m.networks[3].coils[0].op = 'Q0.2'; m.networks[5].coils[0].op = 'Q0.3'; return m; } },
+  { name: 'Fault D', make() { const m = modelCP3(); m.networks[0] = net([G([P('I0.0')], [NO('Q0.0')]), S1(NCc('IEC_Counter_0_DB.QU')), S1(NCc('IEC_Timer_0_DB.Q'))], [coil('=', 'Q0.0')], null, 'Entry barrier open'); return m; } }];
+const MODELS = { CP1: modelCP1, CP2: modelCP2, CP3: modelCP3, CP4: modelCP3 };
+const PAGE_STARTERS = {};
+
+// ===== Animated car park view =====
+const CPV = (() => {
+  const BAYS = Array.from({ length: CAP }, (_, i) => 168 + i * 38);
+  const ROAD = 318, BAY_Y = 214, EN_X = 128, EX_X = 412, WAIT_EN = 92, WAIT_EX = 384;
+  const COLS = ['#2563eb', '#f97316', '#e11d48', '#0891b2', '#7c3aed', '#ca8a04', '#16a34a', '#475569'];
+  let cars = [], arms = { en: 0, ex: 0 }, prevIn = {}, nextCol = 0, msg = '', msgT = 0, layer = null;
+  const SPEED = 150; // px per second
+  function reset() { cars = []; arms = { en: 0, ex: 0 }; prevIn = {}; msg = ''; }
+  function freeBay() { for (let i = 0; i < CAP; i++) if (!cars.some(c => c.bay === i)) return i; return -1; }
+  function spawnEntry() {
+    if (cars.some(c => c.state === 'arriving' || c.state === 'waitIn')) return;
+    if (arms.en > 0.05) { say('One car per opening — wait for the entry barrier to close.'); return; }
+    cars.push({ x: -30, y: ROAD, ang: 0, col: COLS[nextCol++ % COLS.length], state: 'arriving', path: [[WAIT_EN, ROAD]], wait: 0, bay: null });
+  }
+  function startExit() {
+    if (cars.some(c => c.state === 'toExit' || c.state === 'waitOut')) return;
+    if (arms.ex > 0.05) { say('One car per opening — wait for the exit barrier to close.'); return; }
+    const c = cars.filter(c => c.state === 'parked' || c.state === 'stray').sort((a, b) => a.since - b.since)[0];
+    if (!c) { say('Exit Sensor pressed — but there is no car to leave.'); return; }
+    const bx = c.state === 'stray' ? c.x : BAYS[c.bay];
+    c.state = 'toExit'; c.bay = null;
+    c.path = [[bx, ROAD - 40], [bx + 14, ROAD], [WAIT_EX, ROAD]];
+  }
+  function say(t) { msg = t; msgT = 4; }
+  function step(c, dt) {
+    if (!c.path || !c.path.length) return true;
+    const [tx, ty] = c.path[0], dx = tx - c.x, dy = ty - c.y, d = Math.hypot(dx, dy), mv = SPEED * dt;
+    if (d > 0.5) c.ang = Math.atan2(dy, dx) * 180 / Math.PI;
+    if (d <= mv) { c.x = tx; c.y = ty; c.path.shift(); return !c.path.length; }
+    c.x += dx / d * mv; c.y += dy / d * mv; return false;
+  }
+  function tick(dt, q, inputs) {
+    if (!layer) return;
+    dt = Math.min(dt, 0.25);
+    const rIn = a => inputs[a] && !prevIn[a];
+    if (rIn('I0.0')) spawnEntry();
+    if (rIn('I0.1')) startExit();
+    prevIn = { ...inputs };
+    // barrier arms: move toward open while Open output on, toward closed while Close output on
+    const arm = (k, o, c) => { if (q(o) && !q(c)) arms[k] = Math.min(1, arms[k] + dt * 1.6); else if (q(c) && !q(o)) arms[k] = Math.max(0, arms[k] - dt * 1.6); };
+    arm('en', 'Q0.0', 'Q0.1'); arm('ex', 'Q0.3', 'Q0.2');
+    for (const c of cars) {
+      if (c.state === 'arriving' && step(c, dt)) { c.state = 'waitIn'; c.wait = 0; }
+      else if (c.state === 'waitIn') {
+        c.wait += dt;
+        if (arms.en > 0.92) {
+          const b = freeBay(); c.bay = b;
+          if (b >= 0) { c.state = 'parking'; c.path = [[EN_X + 40, ROAD], [BAYS[b] - 14, ROAD], [BAYS[b], ROAD - 40], [BAYS[b], BAY_Y]]; }
+          else { c.state = 'parking'; c.bay = null; c.stray = true; const sx = 230 + (cars.filter(x => x.stray).length % 3) * 40; c.path = [[EN_X + 40, ROAD], [sx, ROAD - 34]]; say('The PLC let a car in, but every space is taken!'); }
+        } else if (c.wait > 8) { c.state = 'leaving'; c.path = [[-40, ROAD]]; say('A car gave up waiting at the entry barrier.'); }
+      } else if (c.state === 'parking' && step(c, dt)) { c.state = c.stray ? 'stray' : 'parked'; c.since = performance.now(); if (c.stray) c.ang = 0; }
+      else if (c.state === 'toExit' && step(c, dt)) { c.state = 'waitOut'; }
+      else if (c.state === 'waitOut' && arms.ex > 0.92) { c.state = 'leaving'; c.path = [[EX_X + 60, ROAD], [560, ROAD]]; }
+      else if (c.state === 'leaving' && step(c, dt)) c.gone = true;
+    }
+    cars = cars.filter(c => !c.gone);
+    if (msgT > 0) { msgT -= dt; if (msgT <= 0) msg = ''; }
+    draw(q);
+  }
+  function carSVG(c) {
+    return `<g transform="translate(${c.x.toFixed(1)} ${c.y.toFixed(1)}) rotate(${c.ang.toFixed(1)})"><rect x="-17" y="-10" width="34" height="20" rx="6" fill="${c.col}" stroke="#0f172a" stroke-width="1"/>
+<rect x="-6" y="-8" width="14" height="16" rx="3" fill="#cbd5e1" opacity=".85"/><rect x="-15" y="-11.5" width="7" height="3" rx="1" fill="#111"/><rect x="8" y="-11.5" width="7" height="3" rx="1" fill="#111"/><rect x="-15" y="8.5" width="7" height="3" rx="1" fill="#111"/><rect x="8" y="8.5" width="7" height="3" rx="1" fill="#111"/>
+<circle cx="16" cy="-6" r="1.8" fill="#fef08a"/><circle cx="16" cy="6" r="1.8" fill="#fef08a"/></g>`;
+  }
+  function armSVG(px, k, dir) {
+    const a = arms[k], ang = -90 + dir * 90 * a; // closed: pointing up across road; open: swung along the kerb
+    return `<g transform="translate(${px} ${ROAD + 46}) rotate(${ang})"><rect x="0" y="-4" width="86" height="8" rx="3" fill="#f8fafc" stroke="#334155"/>${[14, 34, 54, 74].map(x => `<rect x="${x}" y="-4" width="9" height="8" fill="#dc2626"/>`).join('')}</g><circle cx="${px}" cy="${ROAD + 46}" r="8" fill="#334155"/>`;
+  }
+  function draw(q) {
+    const parked = cars.filter(c => c.state === 'parked').length;
+    layer.innerHTML = armSVG(EN_X, 'en', -1) + armSVG(EX_X, 'ex', 1) + cars.map(carSVG).join('') +
+      `<text x="270" y="430" text-anchor="middle" font-size="17" font-weight="600" fill="#e2e8f0" font-family="IBM Plex Sans,sans-serif">Cars parked: ${parked} / ${CAP}</text>` +
+      (msg ? `<rect x="30" y="148" width="480" height="28" rx="6" fill="#0f172a" opacity=".85"/><text x="270" y="167" text-anchor="middle" font-size="14" fill="#fde68a" font-family="IBM Plex Sans,sans-serif">${esc(msg)}</text>` : '');
+  }
+  function led(a, x, y, lab, col) {
+    const [on, off] = ledColors(col);
+    return `<circle id="led-${a.replace('.', '_')}" cx="${x}" cy="${y}" r="12" fill="${off}" stroke="#0b2a12" stroke-width="1.5" data-on="${on}" data-off="${off}"/><text x="${x}" y="${y + 28}" font-size="12" fill="var(--silk)" text-anchor="middle" font-family="IBM Plex Mono,monospace">${lab}</text><text x="${x}" y="${y - 17}" font-size="11" fill="#cfe9d2" text-anchor="middle" font-family="IBM Plex Mono,monospace">%${a}</text>`;
+  }
+  function btn(id, a, x, y, lab) {
+    return `<g id="${id}" data-in="${a}" tabindex="0" role="button" aria-label="${lab}, input ${a}" style="cursor:pointer"><rect x="${x - 24}" y="${y - 18}" width="48" height="40" rx="5" fill="#8e1c19"/><rect class="top" x="${x - 21}" y="${y - 16}" width="42" height="34" rx="4" fill="#e0322c"/>
+<text x="${x}" y="${y + 40}" font-size="13" fill="var(--silk)" text-anchor="middle" font-family="IBM Plex Mono,monospace">${lab} · %${a}</text></g>`;
+  }
+  function render(card, board, setIn) {
+    reset();
+    card.innerHTML = `<h2 style="margin-bottom:10px">${esc(board.name)}</h2>
+<svg viewBox="0 0 540 486" role="img" aria-label="Animated car park with entry and exit barriers">
+<defs><filter id="glow" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+<linearGradient id="pcbg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1d7432"/><stop offset="1" stop-color="#135423"/></linearGradient></defs>
+<rect x="2" y="2" width="536" height="482" rx="10" fill="url(#pcbg)" stroke="#0b3315" stroke-width="2"/>
+<text x="270" y="28" text-anchor="middle" font-size="14" fill="var(--silk)" font-family="IBM Plex Sans,sans-serif" font-weight="600">Coleg y Cymoedd · Car Park Simulator</text>
+<rect x="196" y="44" width="148" height="88" fill="none" stroke="var(--silk)"/>
+${led('Q0.4', 232, 80, 'SPACES', 'green')}${led('Q0.5', 308, 80, 'FULL', 'red')}
+<rect x="14" y="184" width="512" height="200" rx="8" fill="#3f4a52"/>
+<rect x="140" y="186" width="250" height="78" fill="#4b5760"/>
+${BAYS.map((x, i) => `<path d="M${x - 19} 188V256M${x + 19} 188V256" stroke="#f8fafc" stroke-width="2"/><text x="${x}" y="200" font-size="12" fill="#e2e8f0" text-anchor="middle" font-family="IBM Plex Mono,monospace">${i + 1}</text>`).join('')}
+<path d="M14 ${ROAD}H526" stroke="#e2e8f0" stroke-width="1.5" stroke-dasharray="12 10" opacity=".6"/>
+<text x="40" y="${ROAD - 30}" font-size="13" fill="#cbd5e1" font-family="IBM Plex Mono,monospace">IN →</text><text x="460" y="${ROAD - 30}" font-size="13" fill="#cbd5e1" font-family="IBM Plex Mono,monospace">OUT →</text>
+<g id="cpLayer"></g>
+${led('Q0.0', 48, 80, 'EN_OPEN', 'green')}${led('Q0.1', 122, 80, 'EN_CLOSED', 'red')}
+<text x="85" y="134" font-size="13" fill="var(--silk)" text-anchor="middle" font-family="IBM Plex Mono,monospace">Entry Barrier</text>
+${led('Q0.3', 418, 80, 'EX_OPEN', 'green')}${led('Q0.2', 492, 80, 'EX_CLOSED', 'red')}
+<text x="455" y="134" font-size="13" fill="var(--silk)" text-anchor="middle" font-family="IBM Plex Mono,monospace">Exit Barrier</text>
+${btn('enBtn', 'I0.0', 85, 420, 'ENTRY SENSOR')}${btn('exBtn', 'I0.1', 455, 420, 'EXIT SENSOR')}
+</svg><p class="small" style="margin:8px 0 0">Press a sensor to send a car to that barrier. Hold it to keep the sensor on, like a car sitting over it. Cars only move when your program lifts the barrier.</p>`;
+    layer = $('cpLayer');
+    card.querySelectorAll('[data-in]').forEach(b => {
+      const a = b.dataset.in, top = b.querySelector('.top');
+      const y0 = +top.getAttribute('y');
+      const press = v => { setIn(a, v); top.setAttribute('fill', v ? '#ff6b5f' : '#e0322c'); top.setAttribute('y', v ? y0 + 3 : y0); };
+      b.addEventListener('pointerdown', e => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch (x) { } press(true); });
+      ['pointerup', 'pointercancel'].forEach(ev => b.addEventListener(ev, () => press(false)));
+      b.addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); press(true); } });
+      b.addEventListener('keyup', e => { if (e.key === ' ' || e.key === 'Enter') press(false); });
+    });
+    draw(() => false);
+  }
+  function update(q) {
+    BOARDS.carpark.outputs.forEach(o => {
+      const c = $('led-' + o.addr.replace('.', '_')); if (!c) return;
+      const on = q(o.addr);
+      c.setAttribute('fill', on ? c.dataset.on : c.dataset.off);
+      c.setAttribute('filter', on ? 'url(#glow)' : '');
+    });
+  }
+  return { render, update, tick, reset };
+})();
+const BOARD_VIEWS = { carpark: CPV };
+
+{
+const store = {
+  get(k) { try { return JSON.parse(localStorage.getItem('plcgym-cyc.' + k)); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem('plcgym-cyc.' + k, JSON.stringify(v)); } catch (e) { } }
+};
+const TUTOR = location.hash === '#tutor';
+const CONTACTS = ['NO', 'NC', 'P', 'N', 'CMP'], COILS = ['=', 'S', 'R'], BOXES = ['TON', 'TOF', 'TP', 'TONR', 'CTU', 'CTD', 'CTUD'];
+const CNAME = { NO: '–| |–  Normally open', NC: '–|/|–  Normally closed', P: '–|P|–  Positive edge', N: '–|N|–  Negative edge', CMP: 'Comparator' };
+const CSHORT = { NO: '| |', NC: '|/|', P: '|P|', N: '|N|', CMP: 'CMP' };
+
+let scen, board, prog, plc = null, running = false, speed = 1, undoStack = [], sel = null;
+const inputs = {};
+let passed = store.get('passed') || {};
+
+function starter(id) {
+  if (typeof PAGE_STARTERS !== 'undefined' && PAGE_STARTERS[id]) return PAGE_STARTERS[id]();
+  if (id === 'TL1') return { networks: [{ title: 'Start in Red', comment: '', groups: [{ branches: [[{ t: 'NO', op: 'M1.0' }]] }], coils: [{ type: 'S', op: 'M0.0' }], box: null }], mtags: { 'M0.0': 'State Red' } };
+  if (scen && scen.fault) return FAULTS[0].make();
+  return { networks: [], mtags: {} };
+}
+function save() { store.set('prog.' + scen.id, prog); }
+function pushUndo() { undoStack.push(JSON.stringify(prog)); if (undoStack.length > 60) undoStack.shift(); }
+function mutate(fn) { pushUndo(); fn(); save(); renderNets(); renderTags(); }
+function setProg(p) { pushUndo(); prog = p; prog.mtags = prog.mtags || {}; save(); restartIfRunning(); renderNets(); renderTags(); }
+function restartIfRunning() { if (running) plc = new PLC(prog); }
+
+// ---------- operands ----------
+function tagOf(op) {
+  if (!op) return '';
+  const io = board.inputs.concat(board.outputs).find(x => x.addr === op);
+  if (io) return io.name;
+  if (SYS[op]) return SYS[op];
+  return (prog.mtags || {})[op] || '';
+}
+function opLines(op) {
+  if (!op) return ['<??.?>', ''];
+  if (isMember(op)) { const [n, m] = op.split('.'); return ['"' + n + '"', '.' + m]; }
+  const t = tagOf(op); return ['%' + op, t ? '"' + t + '"' : ''];
+}
+function shortOp(op) { if (!op) return '—'; if (isMember(op)) return op.replace('IEC_Timer_', 'T').replace('IEC_Counter_', 'C').replace('_DB', ''); return '%' + op + (tagOf(op) ? ' ' + tagOf(op) : ''); }
+function instList() { return prog.networks.filter(n => n.box).map(n => n.box); }
+function mList() { const r = []; for (const b of [0, 2, 3]) for (let i = 0; i < 8; i++) r.push('M' + b + '.' + i); return r; }
+function bitOptions(cur, mode) { // mode: contact | coil | pin
+  const grp = (label, items) => items.length ? `<optgroup label="${label}">${items.map(([v, t]) => `<option value="${v}"${v === cur ? ' selected' : ''}>${esc(t)}</option>`).join('')}</optgroup>` : '';
+  let h = mode === 'pin' ? `<option value=""${!cur ? ' selected' : ''}>(not connected)</option>` : (!cur ? '<option value="" selected disabled>Choose an address…</option>' : '');
+  if (mode !== 'coil') h += grp('Inputs', board.inputs.map(i => [i.addr, '%' + i.addr + '  ' + i.name]));
+  h += grp('Outputs', board.outputs.map(o => [o.addr, '%' + o.addr + '  ' + o.name]));
+  h += grp('Memory bits', mList().map(m => [m, '%' + m + (prog.mtags[m] ? '  ' + prog.mtags[m] : '')]));
+  if (mode !== 'coil') {
+    h += grp('System memory', Object.entries(SYS).map(([a, n]) => [a, '%' + a + '  ' + n]));
+    const mem = [];
+    for (const b of instList()) (BOX_KIND[b.type] === 'T' ? ['Q'] : ['QU', 'QD']).forEach(m => mem.push([b.inst + '.' + m, '"' + b.inst + '".' + m]));
+    h += grp('Timer / counter bits', mem);
+  }
+  const all = h.includes(`value="${cur}"`);
+  if (cur && !all) h += `<option value="${esc(cur)}" selected>${esc(cur)}</option>`;
+  return h;
+}
+function nextInst(kind) {
+  const pre = kind === 'T' ? 'IEC_Timer_' : 'IEC_Counter_';
+  const used = new Set(instList().map(b => b.inst));
+  let i = 0; while (used.has(pre + i + '_DB')) i++;
+  return pre + i + '_DB';
+}
+const allowC = () => CONTACTS.filter(c => scen.allow.includes(c));
+const allowCoil = () => COILS.filter(c => scen.allow.includes(c));
+const allowBox = () => BOXES.filter(c => scen.allow.includes(c));
+const newEl = () => allowC()[0] === 'CMP' ? { t: 'CMP', cmp: '>=', a: '', b: 'T#0S' } : { t: allowC()[0] || 'NO', op: '' };
+
+// ---------- ladder rendering ----------
+const CW = 118, CMPW = 150, RH = 88, SG = 30, JW = 12, Y0 = 56, RAIL = 12, BW = 132;
+const ew = el => el.t === 'CMP' ? CMPW : CW;
+function L(x1, y1, x2, y2, p) {
+  if (!running || p === undefined) return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="var(--wire)" stroke-width="1.6"/>`;
+  return p ? `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="var(--flow)" stroke-width="3"/>`
+    : `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="var(--noflow)" stroke-width="1.6" stroke-dasharray="5 4"/>`;
+}
+const T = (x, y, s, cls = '', anchor = 'middle', fill = 'var(--ink)', size = 11) => `<text x="${x}" y="${y}" text-anchor="${anchor}" font-size="${size}" fill="${fill}" class="${cls}" font-family="IBM Plex Mono,monospace">${esc(s)}</text>`;
+const slot = (cx, cy, k, title) => `<g class="slot" data-k="${k}" tabindex="0" role="button" aria-label="${title}"><title>${title}</title><circle cx="${cx}" cy="${cy}" r="9" stroke-width="1.5"/><path d="M${cx - 4} ${cy}h8M${cx} ${cy - 4}v8" stroke="var(--teal)" stroke-width="1.8"/></g>`;
+function drawEl(el, x, y, k, mon) {
+  const w = ew(el), cx = x + w / 2, m = mon.get(el) || {};
+  const pIn = running ? m.in : undefined, pOut = running ? m.out : undefined;
+  const on = running && m.c, col = on ? 'var(--flow)' : 'var(--wire)';
+  let s = `<g class="el${sel === k ? ' sel' : ''}" data-k="${k}" tabindex="0" role="button"><rect class="hit" x="${x + 4}" y="${y - 50}" width="${w - 8}" height="72" rx="7" fill="transparent" stroke="transparent"/>`;
+  if (el.t === 'CMP') {
+    s += L(x, y, cx - 30, y, pIn) + L(cx + 30, y, x + w, y, pOut);
+    s += `<rect x="${cx - 30}" y="${y - 17}" width="60" height="34" rx="3" fill="${on ? 'rgb(22 163 74 / .15)' : 'var(--panel)'}" stroke="${col}" stroke-width="1.5"/>`;
+    s += T(cx, y + 1, el.cmp, '', 'middle', col, 14) + T(cx, y + 13, /\.ET$/.test(el.a) ? 'Time' : 'Int', '', 'middle', 'var(--mute)', 9);
+    const [a1, a2] = opLines(el.a);
+    s += T(cx, y - 37, el.a ? a1 : '<??.?>', '', 'middle', el.a ? 'var(--teal)' : 'var(--bad)', 10.5) + T(cx, y - 24, a2, '', 'middle', 'var(--ink)', 10.5);
+    s += T(cx, y + 32, el.b, '', 'middle', 'var(--ink)', 11);
+  } else {
+    s += L(x, y, cx - 7, y, pIn) + L(cx + 7, y, x + w, y, pOut);
+    s += `<path d="M${cx - 7} ${y - 13}v26M${cx + 7} ${y - 13}v26" stroke="${col}" stroke-width="2.4"/>`;
+    if (el.t === 'NC') s += `<path d="M${cx - 11} ${y + 11}L${cx + 11} ${y - 11}" stroke="${col}" stroke-width="1.8"/>`;
+    if (el.t === 'P' || el.t === 'N') s += T(cx, y + 4, el.t, '', 'middle', col, 12);
+    const [a1, a2] = opLines(el.op);
+    s += T(cx, y - 34, a1, '', 'middle', el.op ? 'var(--teal)' : 'var(--bad)', 10.5) + T(cx, y - 21, a2, '', 'middle', 'var(--ink)', 10.5);
+  }
+  return s + '</g>';
+}
+function drawCoil(c, cx, y, k, p) {
+  const col = running && p ? 'var(--flow)' : 'var(--wire)';
+  const [a1, a2] = opLines(c.op);
+  return `<g class="el${sel === k ? ' sel' : ''}" data-k="${k}" tabindex="0" role="button"><rect class="hit" x="${cx - 56}" y="${y - 50}" width="112" height="72" rx="7" fill="transparent" stroke="transparent"/>
+<path d="M${cx - 8} ${y - 13}Q${cx - 16} ${y} ${cx - 8} ${y + 13}M${cx + 8} ${y - 13}Q${cx + 16} ${y} ${cx + 8} ${y + 13}" fill="none" stroke="${col}" stroke-width="2.2"/>
+${c.type !== '=' ? T(cx, y + 4, c.type, '', 'middle', col, 12) : ''}${L(cx + 14, y, cx + 30, y, running ? p : undefined)}
+${T(cx, y - 34, a1, '', 'middle', c.op ? 'var(--teal)' : 'var(--bad)', 10.5)}${T(cx, y - 21, a2, '', 'middle', 'var(--ink)', 10.5)}</g>`;
+}
+function boxPins(b) {
+  switch (b.type) {
+    case 'TONR': return { l: [['IN'], ['R', b.r], ['PT', b.pt]], r: [['Q'], ['ET']] };
+    case 'CTU': return { l: [['CU'], ['R', b.r], ['PV', b.pv]], r: [['Q'], ['CV']] };
+    case 'CTD': return { l: [['CD'], ['LD', b.ld], ['PV', b.pv]], r: [['Q'], ['CV']] };
+    case 'CTUD': return { l: [['CU'], ['CD', b.cd], ['R', b.r], ['LD', b.ld], ['PV', b.pv]], r: [['QU'], ['QD'], ['CV']] };
+    default: return { l: [['IN'], ['PT', b.pt]], r: [['Q'], ['ET']] };
+  }
+}
+function drawBox(b, bx, y, k, pIn, pOut) {
+  const pins = boxPins(b), rows = Math.max(pins.l.length, pins.r.length), h = 30 + rows * 22, top = y - 26;
+  const inst = plc && plc.inst[b.inst];
+  let s = `<g class="el${sel === k ? ' sel' : ''}" data-k="${k}" tabindex="0" role="button"><rect class="hit" x="${bx - 60}" y="${top - 30}" width="${BW + 120}" height="${h + 36}" rx="7" fill="transparent" stroke="transparent"/>`;
+  s += T(bx + BW / 2, top - 8, '"' + b.inst + '"', '', 'middle', 'var(--teal)', 10.5);
+  s += `<rect x="${bx}" y="${top}" width="${BW}" height="${h}" rx="3" fill="var(--panel)" stroke="var(--wire)" stroke-width="1.4"/>`;
+  s += T(bx + BW / 2, top + 16, b.type + (BOX_KIND[b.type] === 'T' ? '  Time' : '  Int'), '', 'middle', 'var(--ink)', 12);
+  pins.l.forEach(([n, v], i) => {
+    const py = y + i * 22 + (i ? 4 : 0);
+    s += T(bx + 6, py + 4, n, '', 'start', 'var(--ink)', 10.5);
+    if (i) { s += `<line x1="${bx - 10}" y1="${py}" x2="${bx}" y2="${py}" stroke="var(--wire)"/>`; s += T(bx - 13, py + 4, v ? (n === 'PT' || n === 'PV' ? v : shortOp(v)) : '…', '', 'end', v ? 'var(--ink)' : 'var(--mute)', 10.5); }
+  });
+  pins.r.forEach(([n], i) => {
+    const py = y + i * 22 + (i ? 4 : 0);
+    s += T(bx + BW - 6, py + 4, n, '', 'end', 'var(--ink)', 10.5);
+    if (i && running && inst) {
+      const v = n === 'ET' ? fmtTime(inst.ET) : n === 'CV' ? inst.CV : (inst[n] ? 'TRUE' : 'FALSE');
+      s += T(bx + BW + 8, py + 4, v, '', 'start', 'var(--flow)', 10.5);
+    }
+  });
+  s += L(bx - 22, y, bx, y, pIn) + L(bx + BW, y, bx + BW + 22, y, pOut);
+  return s + '</g>';
+}
+function buildNet(n, ni) {
+  const mon = plc && running ? plc.mon : new Map();
+  let s = '', x = RAIL, rows = 1;
+  const pIn0 = running ? true : undefined;
+  let pPrev = pIn0;
+  for (let gi = 0; gi <= n.groups.length; gi++) {
+    s += L(x, Y0, x + SG, Y0, pPrev) + slot(x + SG / 2, Y0, 'ins:' + ni + ':' + gi, 'Insert contact');
+    x += SG;
+    if (gi === n.groups.length) break;
+    const g = n.groups[gi], gm = mon.get(g) || {}, nb = g.branches.length, multi = nb > 1;
+    rows = Math.max(rows, nb);
+    const lens = g.branches.map(b => b.reduce((a, e) => a + ew(e), 0));
+    const inner = Math.max(...lens, 0) + (multi ? SG : 0);
+    const xL = x + (multi ? JW : 0), xR = xL + inner;
+    if (multi) s += L(x, Y0, xL, Y0, running ? gm.in : undefined);
+    g.branches.forEach((br, bi) => {
+      const y = Y0 + bi * RH; let ex = xL;
+      br.forEach((el, ei) => { s += drawEl(el, ex, y, `el:${ni}:${gi}:${bi}:${ei}`, mon); ex += ew(el); });
+      if (multi) {
+        const bo = running ? mon.get(br) : undefined;
+        s += L(ex, y, xR, y, bo) + slot(xR - SG / 2, y, `app:${ni}:${gi}:${bi}`, 'Add contact in series on this branch');
+      }
+    });
+    if (multi) {
+      s += L(xL, Y0, xL, Y0 + (nb - 1) * RH, running ? gm.in : undefined) + L(xR, Y0, xR, Y0 + (nb - 1) * RH, running ? gm.out : undefined);
+      s += L(xR, Y0, xR + JW, Y0, running ? gm.out : undefined);
+    }
+    x = xR + (multi ? JW : 0);
+    pPrev = running ? gm.out : undefined;
+  }
+  const rlo = running ? mon.get(n) : undefined;
+  let src = x, cp = rlo, boxRows = 0;
+  if (n.box) {
+    const bx = x + 70, bm = mon.get(n.box) || {};
+    s += L(x, Y0, bx - 22, Y0, rlo) + drawBox(n.box, bx, Y0, 'box:' + ni, rlo, running ? bm.out : undefined);
+    src = bx + BW + 22; cp = running ? bm.out : undefined;
+    const pins = boxPins(n.box); boxRows = Math.max(pins.l.length, pins.r.length);
+  }
+  const avail = ($('nets').clientWidth || 700) - 4, j = Math.max(src + 30, avail - 150, 360), cx = j + 80, nc = n.coils.length;
+  s += L(src, Y0, j, Y0, cp);
+  n.coils.forEach((c, ci) => {
+    const y = Y0 + ci * RH;
+    s += L(j, y, cx - 12, y, cp) + drawCoil(c, cx, y, `coil:${ni}:${ci}`, cp);
+  });
+  if (nc > 1) s += L(j, Y0, j, Y0 + (nc - 1) * RH, cp);
+  const sy = nc ? Y0 + (nc - 1) * RH + 46 : Y0;
+  if (!nc) s += L(j, Y0, cx - 12, Y0, cp);
+  if (nc) s += `<path d="M${j} ${Y0 + (nc - 1) * RH}V${sy}H${cx - 10}" fill="none" stroke="var(--line)" stroke-dasharray="3 3"/>`;
+  s += slot(nc ? cx : cx, sy, 'addcoil:' + ni, 'Add coil');
+  const W = cx + 66, H = Math.max(Y0 + (rows - 1) * RH + 44, sy + 22, Y0 + boxRows * 22 + 24);
+  return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><line x1="${RAIL}" y1="8" x2="${RAIL}" y2="${H - 8}" stroke="var(--wire)" stroke-width="3"/>${s}</svg>`;
+}
+function renderNets() {
+  const box = $('nets');
+  if (!prog.networks.length) { box.innerHTML = `<div class="empty"><p>No networks yet.</p><button class="btn pri" data-a="addnet">+ Add your first network</button></div>`; return; }
+  const ab = allowBox();
+  box.innerHTML = prog.networks.map((n, ni) => `<div class="net"><div class="nethead"><b>Network ${ni + 1}:</b>
+<input type="text" data-title="${ni}" value="${esc(n.title)}" placeholder="Title / comment" aria-label="Network ${ni + 1} title">
+${!n.box && ab.length ? `<select data-addbox="${ni}" aria-label="Insert a box"><option value="">+ Box…</option>${ab.map(b => `<option>${b}</option>`).join('')}</select>` : ''}
+<button class="btn sm" data-a="up" data-n="${ni}" aria-label="Move up"${ni ? '' : ' disabled'}>↑</button><button class="btn sm" data-a="down" data-n="${ni}" aria-label="Move down"${ni < prog.networks.length - 1 ? '' : ' disabled'}>↓</button>
+<button class="btn sm" data-a="dup" data-n="${ni}">Copy</button><button class="btn sm" data-a="del" data-n="${ni}">Delete</button></div>
+<div class="ladder" data-ladder="${ni}">${buildNet(n, ni)}</div></div>`).join('');
+}
+function refreshLadders() {
+  document.querySelectorAll('[data-ladder]').forEach(d => { const ni = +d.dataset.ladder; if (prog.networks[ni]) d.innerHTML = buildNet(prog.networks[ni], ni); });
+}
+
+// ---------- popover editor ----------
+const pop = $('pop');
+function closePop() { pop.style.display = 'none'; sel = null; refreshLadders(); }
+function placePop(anchor) {
+  const r = anchor.getBoundingClientRect();
+  pop.style.display = 'block';
+  const w = pop.offsetWidth, h = pop.offsetHeight;
+  let left = Math.min(Math.max(8, r.left + window.scrollX), window.scrollX + document.documentElement.clientWidth - w - 8);
+  let top = r.bottom + window.scrollY + 6;
+  if (r.bottom + h + 12 > window.innerHeight && r.top - h - 6 > 0) top = r.top + window.scrollY - h - 6;
+  pop.style.left = left + 'px'; pop.style.top = top + 'px';
+}
+function getRef(k) {
+  const p = k.split(':'), ni = +p[1], n = prog.networks[ni];
+  if (p[0] === 'el') { const [gi, bi, ei] = p.slice(2).map(Number); return { n, ni, gi, bi, ei, g: n.groups[gi], br: n.groups[gi].branches[bi], el: n.groups[gi].branches[bi][ei] }; }
+  if (p[0] === 'coil') return { n, ni, ci: +p[2], c: n.coils[+p[2]] };
+  return { n, ni };
+}
+function openKey(k) {
+  const a = document.querySelector(`[data-k="${k}"]`);
+  sel = k; refreshLadders();
+  const anchor = document.querySelector(`[data-k="${k}"]`) || a;
+  const kind = k.split(':')[0];
+  if (kind === 'el') popEl(k); else if (kind === 'coil') popCoil(k); else if (kind === 'box') popBox(k);
+  placePop(anchor);
+  const f = pop.querySelector('select,input'); if (f) f.focus({ preventScroll: true });
+}
+function segBtns(list, cur, name, label) { return `<div class="seg" role="group" aria-label="${label}">${list.map(t => `<button type="button" data-${name}="${t}" aria-pressed="${t === cur}">${esc(CSHORT[t] || t)}</button>`).join('')}</div>`; }
+function mTagField(op) { return /^M\d+\.\d$/.test(op || '') && !SYS[op] ? `<label for="pTag">Tag name for %${op}</label><input type="text" id="pTag" value="${esc(prog.mtags[op] || '')}" placeholder="e.g. State Red">` : ''; }
+function wireTag(op) { const t = $('pTag'); if (t) t.onchange = () => mutate(() => { const v = t.value.trim().slice(0, 24); if (v) prog.mtags[op] = v; else delete prog.mtags[op]; }); }
+function popEl(k) {
+  const r = getRef(k), el = r.el;
+  let h = `<label>Instruction</label>${segBtns(allowC(), el.t, 'ct', 'Instruction type')}<p class="small" style="margin:4px 0 0">${esc(CNAME[el.t] || '')}</p>`;
+  if (el.t === 'CMP') {
+    const ms = instList().map(b => b.inst + '.' + (BOX_KIND[b.type] === 'T' ? 'ET' : 'CV'));
+    h += `<label for="pCmp">Comparison</label><select id="pCmp">${['==', '<>', '>=', '<=', '>', '<'].map(o => `<option${o === el.cmp ? ' selected' : ''}>${o}</option>`).join('')}</select>
+<label for="pA">IN1 (value to compare)</label><select id="pA">${el.a ? '' : '<option value="" selected disabled>Choose…</option>'}${ms.map(m => `<option value="${m}"${m === el.a ? ' selected' : ''}>"${m.replace('.', '".')}</option>`).join('')}</select>
+${ms.length ? '' : '<p class="small">Add a timer or counter box first.</p>'}
+<label for="pB">IN2 (constant)</label><input type="text" id="pB" class="mono" value="${esc(el.b)}" placeholder="T#5S">`;
+  } else {
+    h += `<label for="pOp">Address</label><select id="pOp">${bitOptions(el.op, 'contact')}</select>${mTagField(el.op)}`;
+  }
+  h += `<div class="row"><button class="btn sm" id="pOr">OR branch</button><button class="btn sm" id="pSer">Series after</button><button class="btn sm" id="pDel">Delete</button><button class="btn sm" id="pOk" style="margin-left:auto">Done</button></div>`;
+  pop.innerHTML = h;
+  pop.querySelectorAll('[data-ct]').forEach(b => b.onclick = () => {
+    const t = b.dataset.ct; if (t === el.t) return;
+    mutate(() => { if (t === 'CMP') { r.br[r.ei] = { t: 'CMP', cmp: '>=', a: '', b: 'T#0S' }; } else if (el.t === 'CMP') r.br[r.ei] = { t, op: '' }; else el.t = t; });
+    openKey(k);
+  });
+  if (el.t === 'CMP') {
+    $('pCmp').onchange = e => mutate(() => el.cmp = e.target.value);
+    $('pA').onchange = e => { mutate(() => { el.a = e.target.value; el.b = /\.ET$/.test(el.a) ? (parseTime(el.b) != null ? el.b : 'T#5S') : (/^-?\d+$/.test(el.b) ? el.b : '5'); }); openKey(k); };
+    $('pB').onchange = e => mutate(() => { let v = e.target.value.trim().toUpperCase(); if (/\.ET$/.test(el.a) && /^\d+(\.\d+)?$/.test(v)) v = 'T#' + v + 'S'; el.b = v; });
+  } else {
+    $('pOp').onchange = e => { mutate(() => el.op = e.target.value); openKey(k); };
+    wireTag(el.op);
+  }
+  $('pOr').onclick = () => { mutate(() => r.g.branches.push([newEl()])); openKey(`el:${r.ni}:${r.gi}:${r.g.branches.length - 1}:0`); };
+  $('pSer').onclick = () => {
+    if (r.g.branches.length === 1) { mutate(() => r.n.groups.splice(r.gi + 1, 0, { branches: [[newEl()]] })); openKey(`el:${r.ni}:${r.gi + 1}:0:0`); }
+    else { mutate(() => r.br.splice(r.ei + 1, 0, newEl())); openKey(`el:${r.ni}:${r.gi}:${r.bi}:${r.ei + 1}`); }
+  };
+  $('pDel').onclick = () => { mutate(() => { r.br.splice(r.ei, 1); if (!r.br.length) r.g.branches.splice(r.bi, 1); if (!r.g.branches.length) r.n.groups.splice(r.gi, 1); }); closePop(); };
+  $('pOk').onclick = closePop;
+}
+function popCoil(k) {
+  const r = getRef(k), c = r.c;
+  pop.innerHTML = `<label>Coil</label>${segBtns(allowCoil(), c.type, 'co', 'Coil type')}<p class="small" style="margin:4px 0 0">${{ '=': 'Assign: output follows the rung', S: 'Set: latches the bit on', R: 'Reset: turns the bit off' }[c.type]}</p>
+<label for="pOp">Address</label><select id="pOp">${bitOptions(c.op, 'coil')}</select>${mTagField(c.op)}
+<div class="row"><button class="btn sm" id="pDel">Delete</button><button class="btn sm" id="pOk" style="margin-left:auto">Done</button></div>`;
+  pop.querySelectorAll('[data-co]').forEach(b => b.onclick = () => { mutate(() => c.type = b.dataset.co); openKey(k); });
+  $('pOp').onchange = e => { mutate(() => c.op = e.target.value); openKey(k); };
+  wireTag(c.op);
+  $('pDel').onclick = () => { mutate(() => r.n.coils.splice(r.ci, 1)); closePop(); };
+  $('pOk').onclick = closePop;
+}
+function popBox(k) {
+  const r = getRef(k), b = r.n.box, kind = BOX_KIND[b.type];
+  const same = allowBox().filter(t => BOX_KIND[t] === kind);
+  const pins = boxPins(b).l.slice(1).filter(p => !['PT', 'PV'].includes(p[0]));
+  pop.innerHTML = `<label>Block <span class="mono">"${esc(b.inst)}"</span></label>${segBtns(same, b.type, 'bt', 'Block type')}
+${kind === 'T' ? `<label for="pPT">PT — preset time</label><input type="text" id="pPT" class="mono" value="${esc(b.pt)}" placeholder="T#5S">`
+      : `<label for="pPV">PV — preset value</label><input type="text" id="pPV" class="mono" inputmode="numeric" value="${esc(b.pv)}" placeholder="10">`}
+${pins.map(([n]) => `<label for="pin${n}">${n} input</label><select id="pin${n}" data-pin="${n.toLowerCase()}">${bitOptions(b[n.toLowerCase()] || '', 'pin')}</select>`).join('')}
+<p class="small">${{ TON: 'Q turns on when IN has been on for PT.', TOF: 'Q stays on for PT after IN turns off.', TP: 'A rising edge on IN gives a pulse of length PT.', TONR: 'Like TON but keeps ET when IN turns off. R clears it.', CTU: 'Counts up on each rising edge of CU. Q when CV ≥ PV.', CTD: 'LD loads PV. Counts down on CD. Q when CV ≤ 0.', CTUD: 'CU counts up, CD counts down. QU when CV ≥ PV, QD when CV ≤ 0.' }[b.type]}</p>
+<div class="row"><button class="btn sm" id="pDel">Delete box</button><button class="btn sm" id="pOk" style="margin-left:auto">Done</button></div>`;
+  pop.querySelectorAll('[data-bt]').forEach(x => x.onclick = () => { mutate(() => b.type = x.dataset.bt); openKey(k); });
+  if ($('pPT')) $('pPT').onchange = e => mutate(() => { let v = e.target.value.trim().toUpperCase(); if (/^\d+(\.\d+)?$/.test(v)) v = 'T#' + v + 'S'; b.pt = v; });
+  if ($('pPV')) $('pPV').onchange = e => mutate(() => b.pv = e.target.value.trim());
+  pop.querySelectorAll('[data-pin]').forEach(s => s.onchange = () => mutate(() => b[s.dataset.pin] = s.value));
+  $('pDel').onclick = () => { mutate(() => r.n.box = null); closePop(); };
+  $('pOk').onclick = closePop;
+}
+
+// ---------- events: editor ----------
+$('nets').addEventListener('click', e => {
+  const a = e.target.closest('[data-a]');
+  if (a) {
+    const ni = +a.dataset.n, act = a.dataset.a, N = prog.networks;
+    if (act === 'addnet') addNet();
+    if (act === 'up') mutate(() => [N[ni - 1], N[ni]] = [N[ni], N[ni - 1]]);
+    if (act === 'down') mutate(() => [N[ni + 1], N[ni]] = [N[ni], N[ni + 1]]);
+    if (act === 'del') mutate(() => N.splice(ni, 1));
+    if (act === 'dup') mutate(() => { const c = JSON.parse(JSON.stringify(N[ni])); if (c.box) c.box.inst = nextInst(BOX_KIND[c.box.type]); N.splice(ni + 1, 0, c); });
+    return;
+  }
+});
+let openedAt = 0;
+$('nets').addEventListener('pointerdown', e => {
+  const g = e.target.closest('[data-k]'); if (!g || e.button > 0) return;
+  e.preventDefault(); openedAt = performance.now(); activate(g.dataset.k);
+});
+$('nets').addEventListener('keydown', e => { const g = e.target.closest('[data-k]'); if (g && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); activate(g.dataset.k); } });
+function activate(k) {
+  const p = k.split(':'), ni = +p[1], n = prog.networks[ni];
+  if (p[0] === 'ins') { const gi = +p[2]; mutate(() => n.groups.splice(gi, 0, { branches: [[newEl()]] })); openKey(`el:${ni}:${gi}:0:0`); }
+  else if (p[0] === 'app') { const [gi, bi] = [+p[2], +p[3]]; mutate(() => n.groups[gi].branches[bi].push(newEl())); openKey(`el:${ni}:${gi}:${bi}:${n.groups[gi].branches[bi].length - 1}`); }
+  else if (p[0] === 'addcoil') { mutate(() => n.coils.push({ type: allowCoil()[0] || '=', op: '' })); openKey(`coil:${ni}:${n.coils.length - 1}`); }
+  else openKey(k);
+}
+$('nets').addEventListener('change', e => {
+  const t = e.target;
+  if (t.dataset.title !== undefined) mutate(() => prog.networks[+t.dataset.title].title = t.value.slice(0, 80));
+  if (t.dataset.addbox !== undefined && t.value) {
+    const ni = +t.dataset.addbox, type = t.value, kind = BOX_KIND[type];
+    mutate(() => prog.networks[ni].box = kind === 'T' ? { type, inst: nextInst('T'), pt: 'T#5S', r: '' } : { type, inst: nextInst('C'), pv: '10', r: '', ld: '', cd: '' });
+    openKey('box:' + ni);
+  }
+});
+document.addEventListener('click', e => { if (performance.now() - openedAt < 500) return; if (pop.style.display === 'block' && !pop.contains(e.target) && !e.target.closest('[data-k]')) closePop(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && pop.style.display === 'block') closePop(); });
+function addNet() { mutate(() => prog.networks.push({ title: '', comment: '', groups: [], coils: [], box: null })); }
+$('addNet').onclick = addNet;
+$('undoBtn').onclick = () => { if (!undoStack.length) return; prog = JSON.parse(undoStack.pop()); save(); restartIfRunning(); closePop(); renderNets(); renderTags(); };
+$('clearBtn').onclick = () => { if (!prog.networks.length) return; setProg({ networks: [], mtags: {} }); };
+$('copyFrom').onchange = e => {
+  const v = e.target.value; e.target.value = '';
+  if (v === 'model') setProg(MODELS[scen.id]());
+  else if (v === 'starter') setProg(starter(scen.id));
+  else if (v) { const p = store.get('prog.' + v); if (p) setProg(JSON.parse(JSON.stringify(p))); }
+};
+function renderCopyFrom() {
+  const others = SCENARIOS.filter(s => s.id !== scen.id && store.get('prog.' + s.id) && (store.get('prog.' + s.id).networks || []).length);
+  $('copyFrom').innerHTML = `<option value="">Start from…</option>${others.map(s => `<option value="${s.id}">My ${s.id} program</option>`).join('')}<option value="starter">Blank / starter</option>${TUTOR ? '<option value="model">Model answer (tutor)</option>' : ''}`;
+}
+
+// ---------- run / stop ----------
+function showErrs(list) { $('errs').innerHTML = list.length ? `<div class="errs"><b>Compile: ${list.length} error${list.length > 1 ? 's' : ''}</b><ul>${list.slice(0, 8).map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''; }
+function setRun(on) {
+  if (on) { const errs = problems(prog, board); showErrs(errs); if (errs.length) return; plc = new PLC(prog); }
+  running = on;
+  $('runBtn').textContent = on ? '■ Stop' : '▶ Run'; $('runBtn').className = 'btn ' + (on ? 'stop' : 'run');
+  refreshLadders(); updateLive();
+}
+$('runBtn').onclick = () => setRun(!running);
+$('restartBtn').onclick = () => { if (running) { plc = new PLC(prog); } else setRun(true); };
+$('speed').onchange = e => speed = +e.target.value;
+
+// ---------- board ----------
+function renderBoard() {
+  BOARD_VIEWS[scen.board].render($('boardCard'), board, (addr, v) => { inputs[addr] = v; updateLive(); });
+}
+function renderTags() {
+  const rows = [...board.inputs.map(i => [i.addr, i.name]), ...board.outputs.map(o => [o.addr, o.name]),
+    ...Object.entries(prog.mtags || {}).sort(), ...Object.entries(SYS)];
+  $('tagTable').innerHTML = rows.map(([a, n]) => `<tr><td>%${esc(a)}</td><td>${esc(n)}</td><td class="small">Bool</td></tr>`).join('');
+}
+function updateLive() {
+  const q = a => running && plc ? !!plc.mem[a] : false;
+  BOARD_VIEWS[scen.board].update(q, inputs);
+  $('diLeds').innerHTML = [0, 1, 2, 3, 4, 5, 6, 7].map(i => `<span class="led${inputs['I0.' + i] ? ' on' : ''}">.${i}</span>`).join('');
+  $('dqLeds').innerHTML = [0, 1, 2, 3, 4, 5, 6, 7].map(i => `<span class="led${q('Q0.' + i) ? ' on' : ''}">.${i}</span>`).join('');
+  $('runLed').textContent = running ? 'RUN' : 'STOP'; $('runLed').className = 'led ' + (running ? 'run' : 'stopc');
+  $('scanCount').textContent = plc && running ? plc.scans.toLocaleString('en-GB') : '0';
+  const bx = instList();
+  $('watchBox').innerHTML = bx.length ? `<h3>Instance data</h3><table class="watch mono"><tr><th>Block</th><th>Value</th><th>Output</th></tr>${bx.map(b => {
+    const i = plc && running && plc.inst[b.inst];
+    const v = BOX_KIND[b.type] === 'T' ? fmtTime(i ? i.ET : 0) + ' / ' + (b.pt || '?') : 'CV ' + (i ? i.CV : 0) + ' / ' + (b.pv || '?');
+    const o = BOX_KIND[b.type] === 'T' ? 'Q ' + (i && i.Q ? '1' : '0') : 'QU ' + (i && i.QU ? '1' : '0') + ' QD ' + (i && i.QD ? '1' : '0');
+    return `<tr><td>${esc(b.inst.replace('IEC_', '').replace('_DB', ''))} <span class="small">${b.type}</span></td><td>${v}</td><td>${o}</td></tr>`;
+  }).join('')}</table>` : '';
+}
+
+// ---------- scenario / brief / check ----------
+function renderTabs() {
+  requestAnimationFrame(() => { const t = document.querySelector('.tab[aria-selected=true]'); if (t) t.scrollIntoView({ block: 'nearest', inline: 'nearest' }); });
+  $('tabs').innerHTML = SCENARIOS.map(s => `<button class="tab${passed[s.id] ? ' done' : ''}" role="tab" aria-selected="${s.id === scen.id}" data-s="${s.id}"><b>${s.id}</b><small>${esc(s.title)}</small></button>`).join('');
+}
+$('tabs').onclick = e => { const b = e.target.closest('[data-s]'); if (b && b.dataset.s !== scen.id) load(b.dataset.s); };
+function renderBrief() {
+  const allowed = scen.allow.map(a => ({ NO: 'NO contact', NC: 'NC contact', P: 'P edge', N: 'N edge', '=': 'Coil', S: 'Set', R: 'Reset', CMP: 'Comparators' }[a] || a)).join(' · ');
+  $('brief').innerHTML = `<p class="small" style="margin:0">${scen.id} · ${esc(board.name)} board</p><h2>${esc(scen.title)}</h2>${scen.brief}
+${scen.fault ? `<div class="row seg" style="margin:10px 0">${FAULTS.map((f, i) => `<button type="button" data-fault="${i}">${f.name}</button>`).join('')}</div><p class="small">Loading a fault replaces your program (Undo brings it back).</p>` : ''}
+<h3>Sequence</h3><table class="seq">${scen.seq.map(([a, b]) => `<tr><td>${esc(a)}</td><td>${esc(b)}</td></tr>`).join('')}</table>
+<h3>Instructions available</h3><p class="small" style="margin:0">${esc(allowed)}</p>`;
+  $('brief').querySelectorAll('[data-fault]').forEach(b => b.onclick = () => { setProg(FAULTS[+b.dataset.fault].make()); });
+}
+function drawChart(test) {
+  const W = 300, lab = 62, lane = 18, tr = test.trace, Tm = tr[tr.length - 1].t, sx = t => lab + (t / Tm) * (W - lab - 6);
+  const H = test.watch.length * lane + 22;
+  let s = '';
+  test.watch.forEach((a, i) => {
+    const y = 4 + i * lane, isIn = a[0] === 'I';
+    const o = board.outputs.find(x => x.addr === a), col = isIn ? '#64748b' : LED_HEX[o.col];
+    s += `<text x="0" y="${y + 12}" font-size="10" fill="var(--ink)" font-family="IBM Plex Mono,monospace">${esc((isIn ? board.inputs.find(x => x.addr === a).name : o.name).slice(0, 13))}</text>`;
+    s += `<line x1="${lab}" y1="${y + 14}" x2="${W - 6}" y2="${y + 14}" stroke="var(--line)"/>`;
+    let start = null;
+    tr.forEach((r, k) => {
+      const v = isIn ? r.i[a] : r.q[a];
+      if (v && start === null) start = r.t - DT;
+      if ((!v || k === tr.length - 1) && start !== null) { s += `<rect x="${sx(start)}" y="${y + 3}" width="${Math.max(1, sx(r.t) - sx(start))}" height="11" fill="${col}" rx="1"/>`; start = null; }
+    });
+  });
+  for (let t = 0; t <= Tm / 1000; t += (Tm > 30000 ? 10 : 5)) s += `<text x="${sx(t * 1000)}" y="${H - 4}" font-size="9" fill="var(--mute)" text-anchor="middle" font-family="IBM Plex Mono,monospace">${t}s</text>`;
+  return `<div class="chart" style="margin-top:12px"><p class="small" style="margin:0 0 4px">What the checker saw — ${esc(test.name.split(' (')[0])}</p><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Timing chart of outputs during the test">${s}</svg></div>`;
+}
+$('checkBtn').onclick = () => {
+  const errs = problems(prog, board); showErrs(errs);
+  if (errs.length) { $('results').innerHTML = `<div class="verdict fail">Fix the compile errors first.</div>`; return; }
+  let res;
+  try { res = scen.tests(prog, board); } catch (e) { $('results').innerHTML = `<div class="verdict fail">The checker could not run this program.</div>`; return; }
+  const must = res.filter(r => !r.optional), ok = must.every(r => !r.err);
+  passed[scen.id] = ok || !!passed[scen.id]; store.set('passed', passed); renderTabs();
+  const failChart = res.find(r => r.trace && r.err) || res.find(r => r.trace);
+  $('results').innerHTML = `<div class="verdict ${ok ? 'pass' : 'fail'}">${ok ? 'All checks passed — show your assessor.' : (must.filter(r => r.err).length + ' of ' + must.length + ' checks failed.')}</div>
+<ul class="res">${res.map(r => `<li><span class="${r.err ? (r.optional ? 'op' : 'no') : 'ok'}">${r.err ? (r.optional ? '–' : '✗') : '✓'}</span><span>${esc(r.name)}${r.err ? `<small>${esc(r.err)}</small>` : ''}</span></li>`).join('')}</ul>${failChart ? drawChart(failChart) : ''}`;
+};
+
+function load(id) {
+  if (running) setRun(false);
+  closePop();
+  scen = SCENARIOS.find(s => s.id === id); board = BOARDS[scen.board];
+  store.set('scenario', id);
+  prog = store.get('prog.' + id) || starter(id); prog.mtags = prog.mtags || {};
+  undoStack = []; plc = null; showErrs([]); $('results').innerHTML = '';
+  renderTabs(); renderBrief(); renderBoard(); renderNets(); renderTags(); renderCopyFrom(); updateLive();
+}
+
+// ---------- main loop ----------
+let last = performance.now(), acc = 0, lastDraw = 0;
+function frame(now) {
+  const dt = Math.min(250, now - last); last = now;
+  if (running && plc) { acc += dt * speed; let n = 0; while (acc >= DT && n < 600) { plc.scan(inputs); acc -= DT; n++; } }
+  else acc = 0;
+  if (BOARD_VIEWS[scen.board].tick) BOARD_VIEWS[scen.board].tick(dt * speed / 1000, a => running && plc ? !!plc.mem[a] : false, inputs);
+  if (now - lastDraw > 110) { lastDraw = now; if (running) { updateLive(); refreshLadders(); } }
+  let lastW = 0; new ResizeObserver(() => { const w = $('nets').clientWidth; if (Math.abs(w - lastW) > 20) { lastW = w; refreshLadders(); } }).observe($('nets'));
+requestAnimationFrame(frame);
+}
+board = BOARDS[SCENARIOS[0].board];
+const startId = store.get('scenario');
+load(SCENARIOS.some(s => s.id === startId) ? startId : SCENARIOS[0].id);
+let lastW = 0; new ResizeObserver(() => { const w = $('nets').clientWidth; if (Math.abs(w - lastW) > 20) { lastW = w; refreshLadders(); } }).observe($('nets'));
+requestAnimationFrame(frame);
+}
+
+</script>
+</body>
+</html>
