@@ -70,8 +70,10 @@ svg .slot{cursor:pointer}svg .slot circle{fill:var(--panel);stroke:var(--teal)}s
 .fig{position:relative;height:0;overflow:hidden}.chart svg{width:100%;display:block}
 .small{font-size:13px;color:var(--mute)}
 details summary{cursor:pointer;font-weight:600;font-size:14px}
+main.wide #boardCol{grid-column:2/4;grid-row:1;grid-template-columns:minmax(0,1fr) 290px;align-items:start}main.wide #boardCard{grid-row:1/4}main.wide #edCol{grid-column:2/4;grid-row:2}main.wide #taskCol{grid-row:1/3}
+@media(max-width:1360px){main.wide #boardCol{grid-column:1/-1;grid-row:2}main.wide #edCol{grid-column:1/-1;grid-row:3}main.wide #taskCol{grid-column:1/-1;grid-row:1}}
 @media(max-width:1360px){main{grid-template-columns:minmax(0,1fr) 360px}#taskCol{grid-column:1/-1;grid-row:1}#taskCol{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
-@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}#taskCol{grid-template-columns:minmax(0,1fr);grid-row:2}#boardCol{grid-row:1}#edCol{grid-row:3}header h1{font-size:17px}}
+@media(max-width:860px){main.wide #boardCol{grid-template-columns:minmax(0,1fr);grid-row:1}main.wide #boardCard{grid-row:auto}main.wide #taskCol{grid-row:2}main.wide #edCol{grid-row:3}main{grid-template-columns:minmax(0,1fr)}#taskCol{grid-template-columns:minmax(0,1fr);grid-row:2}#boardCol{grid-row:1}#edCol{grid-row:3}header h1{font-size:17px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -132,7 +134,11 @@ function ledColors(c) { return { red: ['#ff3b30', '#4a1512'], amber: ['#ffb000',
 // ===== PLC ENGINE (S7-1200 style ladder) =====
 const DT = 10; // ms per simulated scan
 const SYS = { 'M1.0': 'FirstScan', 'M1.2': 'AlwaysTRUE', 'M1.3': 'AlwaysFALSE' };
-const BOX_KIND = { TON: 'T', TOF: 'T', TP: 'T', TONR: 'T', CTU: 'C', CTD: 'C', CTUD: 'C' };
+const BOX_KIND = { TON: 'T', TOF: 'T', TP: 'T', TONR: 'T', CTU: 'C', CTD: 'C', CTUD: 'C', NORM_X: 'X', SCALE_X: 'X' };
+const isWord = op => /^(IW|MD)\d+$/.test(op || '');
+const isValueOp = op => isMember(op) && /\.(ET|CV)$/.test(op) || isWord(op);
+const opType = op => /\.ET$/.test(op || '') ? 'Time' : /^MD/.test(op || '') ? 'Real' : 'Int';
+const hasInst = b => b && (BOX_KIND[b.type] === 'T' || BOX_KIND[b.type] === 'C');
 
 function parseTime(s) {
   if (s == null) return null;
@@ -156,11 +162,12 @@ class PLC {
   constructor(prog) {
     this.prog = prog;
     this.mem = {};          // bit image: 'I0.0' -> bool
+    this.words = {};        // IW (raw analogue) and MD (Real) values
     this.inst = {};         // instance DBs
     this.edge = new Map();  // edge memory per element
     this.mon = new Map();   // monitoring data per element/coil/box
     this.first = true; this.scans = 0; this.t = 0;
-    for (const n of prog.networks) if (n.box) this.inst[n.box.inst] = this.newInst(n.box);
+    for (const n of prog.networks) if (hasInst(n.box)) this.inst[n.box.inst] = this.newInst(n.box);
   }
   newInst(b) {
     return BOX_KIND[b.type] === 'T' ? { kind: 'T', Q: false, ET: 0, IN: false, run: false }
@@ -185,7 +192,9 @@ class PLC {
       const i = this.inst[name]; if (!i) return 0;
       return i[mb] | 0;
     }
+    if (isWord(op)) return this.words[op] || 0;
     if (dtype === 'Time') { const t = parseTime(op); return t == null ? 0 : t; }
+    if (dtype === 'Real') { const r = parseFloat(op); return isNaN(r) ? 0 : r; }
     const n = parseInt(op, 10); return isNaN(n) ? 0 : n;
   }
   setBit(op, v) { if (isBitAddr(op) && !SYS[op] && op[0] !== 'I') this.mem[op] = !!v; }
@@ -200,7 +209,7 @@ class PLC {
         c = el.t === 'P' ? (v && !prev) : (!v && prev); break;
       }
       case 'CMP': {
-        const dt = el.dtype || (/\.ET$/.test(el.a) ? 'Time' : 'Int');
+        const dt = opType(el.a);
         const a = this.val(el.a, dt), b = this.val(el.b, dt);
         c = { '==': a === b, '<>': a !== b, '>=': a >= b, '<=': a <= b, '>': a > b, '<': a < b }[el.cmp];
         break;
@@ -210,6 +219,14 @@ class PLC {
     return !!c;
   }
   runBox(b, IN, dt) {
+    if (BOX_KIND[b.type] === 'X') {
+      if (IN) {
+        const mn = parseFloat(b.min) || 0, mx = parseFloat(b.max) || 0, v = this.val(b.value, 'Real');
+        const out = b.type === 'NORM_X' ? (mx === mn ? 0 : (v - mn) / (mx - mn)) : v * (mx - mn) + mn;
+        if (/^MD\d+$/.test(b.out || '')) this.words[b.out] = out;
+      }
+      return IN;
+    }
     const i = this.inst[b.inst] || (this.inst[b.inst] = this.newInst(b));
     const PT = parseTime(b.pt) || 0, PV = parseInt(b.pv, 10) || 0;
     switch (b.type) {
@@ -252,7 +269,7 @@ class PLC {
     return b.type === 'CTD' ? i.QD : i.QU;
   }
   scan(inputs, dt = DT) {
-    for (const k in inputs) if (k[0] === 'I') this.mem[k] = !!inputs[k];
+    for (const k in inputs) { if (/^IW/.test(k)) this.words[k] = inputs[k] | 0; else if (k[0] === 'I') this.mem[k] = !!inputs[k]; }
     const mon = this.mon; mon.clear();
     for (const n of this.prog.networks) {
       let p = true;
@@ -293,15 +310,16 @@ function allEls(prog) {
 }
 function problems(prog, board) {
   const errs = [];
-  const used = new Set(prog.networks.filter(n => n.box).map(n => n.box.inst));
+  const used = new Set(prog.networks.filter(n => hasInst(n.box)).map(n => n.box.inst));
   prog.networks.forEach((n, ni) => {
     const where = 'Network ' + (ni + 1);
     if (!n.coils.length && !n.box) errs.push(where + ': rung has no output (coil or box).');
     n.groups.forEach(g => g.branches.forEach(b => b.forEach(e => {
       if (e.t === 'CMP') {
-        if (!isMember(e.a)) errs.push(where + ': comparator IN1 must be a timer ET or counter CV.');
-        else if (!used.has(e.a.split('.')[0])) errs.push(where + ': ' + e.a + ' does not exist.');
-        const dt = /\.ET$/.test(e.a) ? 'Time' : 'Int';
+        if (!isValueOp(e.a)) errs.push(where + ': comparator IN1 must be a timer ET, counter CV' + (board && board.analog ? ', %IW64 or a %MD value' : '') + '.');
+        else if (isMember(e.a) && !used.has(e.a.split('.')[0])) errs.push(where + ': ' + e.a + ' does not exist.');
+        const dt = opType(e.a);
+        if (dt === 'Real' && isNaN(parseFloat(e.b))) errs.push(where + ': comparator IN2 needs a number, e.g. 3.0.');
         if (dt === 'Time' && parseTime(e.b) == null) errs.push(where + ': comparator IN2 needs a time like T#5S.');
         if (dt === 'Int' && !/^-?\d+$/.test(String(e.b).trim())) errs.push(where + ': comparator IN2 needs a whole number.');
       } else if (!validBit(e.op)) errs.push(where + ': a contact has no valid address.');
@@ -316,9 +334,14 @@ function problems(prog, board) {
       const b = n.box;
       if (BOX_KIND[b.type] === 'T' && !parseTime(b.pt)) errs.push(where + ': ' + b.type + ' needs a preset time PT, e.g. T#5S.');
       if (BOX_KIND[b.type] === 'C' && !/^\d+$/.test(String(b.pv).trim())) errs.push(where + ': ' + b.type + ' needs a preset value PV.');
+      if (BOX_KIND[b.type] === 'X') {
+        if (isNaN(parseFloat(b.min)) || isNaN(parseFloat(b.max))) errs.push(where + ': ' + b.type + ' needs MIN and MAX numbers.');
+        if (!isWord(b.value)) errs.push(where + ': ' + b.type + ' VALUE must be %IW64 or a %MD value.');
+        if (!/^MD\d+$/.test(b.out || '')) errs.push(where + ': ' + b.type + ' OUT must be a %MD (Real) address.');
+      }
     }
   });
-  const insts = prog.networks.filter(n => n.box).map(n => n.box.inst);
+  const insts = prog.networks.filter(n => hasInst(n.box)).map(n => n.box.inst);
   const dup = insts.filter((x, i) => insts.indexOf(x) !== i);
   if (dup.length) errs.push('Instance ' + dup[0] + ' is used by more than one block — each timer/counter needs its own DB.');
   return errs;
@@ -329,12 +352,15 @@ class Harness {
   constructor(prog, board) {
     this.plc = new PLC(prog); this.inp = {}; this.t = 0; this.trace = [];
     for (const i of board.inputs) this.inp[i.addr] = !!i.nc;
+    this.plant = board.makePlant ? board.makePlant() : null;
   }
-  set(a, v) { this.inp[a] = v; }
+  set(a, v) { if (this.plant && this.plant.hand && a in this.plant.hand) this.plant.hand[a] = v; else this.inp[a] = v; }
   run(ms) {
     const n = Math.round(ms / DT);
     for (let k = 0; k < n; k++) {
+      if (this.plant) this.plant.feed(this.inp);
       const out = this.plc.scan(this.inp); this.t += DT;
+      if (this.plant) this.plant.step(DT / 1000, a => !!this.plc.mem[a]);
       this.trace.push({ t: this.t, q: { ...out }, i: { ...this.inp } });
     }
   }
@@ -380,7 +406,7 @@ function usesAddr(prog, a) {
 }
 
 
-if (typeof module !== 'undefined' && module.exports) Object.assign(global, { DT, SYS, BOX_KIND, parseTime, fmtTime, isBitAddr, isMember, validBit, PLC, allEls, problems, Harness, patAt, segments, sec, checkCycle, countBoxes, usesAddr });
+if (typeof module !== 'undefined' && module.exports) Object.assign(global, { isWord, isValueOp, opType, hasInst, DT, SYS, BOX_KIND, parseTime, fmtTime, isBitAddr, isMember, validBit, PLC, allEls, problems, Harness, patAt, segments, sec, checkCycle, countBoxes, usesAddr });
 
 // ===== Board: car park =====
 const BOARDS = {
@@ -707,7 +733,7 @@ const store = {
   set(k, v) { try { localStorage.setItem('plcgym-cyc.' + k, JSON.stringify(v)); } catch (e) { } }
 };
 const TUTOR = location.hash === '#tutor';
-const CONTACTS = ['NO', 'NC', 'P', 'N', 'CMP'], COILS = ['=', 'S', 'R'], BOXES = ['TON', 'TOF', 'TP', 'TONR', 'CTU', 'CTD', 'CTUD'];
+const CONTACTS = ['NO', 'NC', 'P', 'N', 'CMP'], COILS = ['=', 'S', 'R'], BOXES = ['TON', 'TOF', 'TP', 'TONR', 'CTU', 'CTD', 'CTUD', 'NORM_X', 'SCALE_X'];
 const CNAME = { NO: '–| |–  Normally open', NC: '–|/|–  Normally closed', P: '–|P|–  Positive edge', N: '–|N|–  Negative edge', CMP: 'Comparator' };
 const CSHORT = { NO: '| |', NC: '|/|', P: '|P|', N: '|N|', CMP: 'CMP' };
 
@@ -715,10 +741,12 @@ let scen, board, prog, plc = null, running = false, speed = 1, undoStack = [], s
 const inputs = {};
 let passed = store.get('passed') || {};
 
+function curFault() { try { const v = +localStorage.getItem('plcgym-cyc.fault.' + scen.id); const r = localStorage.getItem('plcgym-cyc.fault.' + scen.id); return r !== null && v >= -1 && v < FAULTS.length ? v : -1; } catch (e) { return -1; } }
+function faultProg(i) { return i < 0 ? MODELS[scen.id]() : FAULTS[i].make(); }
 function starter(id) {
   if (typeof PAGE_STARTERS !== 'undefined' && PAGE_STARTERS[id]) return PAGE_STARTERS[id]();
   if (id === 'TL1') return { networks: [{ title: 'Start in Red', comment: '', groups: [{ branches: [[{ t: 'NO', op: 'M1.0' }]] }], coils: [{ type: 'S', op: 'M0.0' }], box: null }], mtags: { 'M0.0': 'State Red' } };
-  if (scen && scen.fault) return FAULTS[0].make();
+  if (scen && scen.fault) return faultProg(curFault());
   return { networks: [], mtags: {} };
 }
 function save() { store.set('prog.' + scen.id, prog); }
@@ -730,7 +758,7 @@ function restartIfRunning() { if (running) plc = new PLC(prog); }
 // ---------- operands ----------
 function tagOf(op) {
   if (!op) return '';
-  const io = board.inputs.concat(board.outputs).find(x => x.addr === op);
+  const io = board.inputs.concat(board.outputs, board.analog || []).find(x => x.addr === op);
   if (io) return io.name;
   if (SYS[op]) return SYS[op];
   return (prog.mtags || {})[op] || '';
@@ -741,8 +769,16 @@ function opLines(op) {
   const t = tagOf(op); return ['%' + op, t ? '"' + t + '"' : ''];
 }
 function shortOp(op) { if (!op) return '—'; if (isMember(op)) return op.replace('IEC_Timer_', 'T').replace('IEC_Counter_', 'C').replace('_DB', ''); return '%' + op + (tagOf(op) ? ' ' + tagOf(op) : ''); }
-function instList() { return prog.networks.filter(n => n.box).map(n => n.box); }
-function mList() { const r = []; for (const b of [0, 2, 3]) for (let i = 0; i < 8; i++) r.push('M' + b + '.' + i); return r; }
+function instList() { return prog.networks.filter(n => hasInst(n.box)).map(n => n.box); }
+function mList() { const r = []; for (const b of [0, 2, 3, 10]) for (let i = 0; i < 8; i++) r.push('M' + b + '.' + i); return r; }
+const MDS = ['MD10', 'MD14', 'MD18', 'MD22'];
+function valueOptions(cur, withInst) {
+  const o = [];
+  if (withInst) instList().forEach(b => o.push([b.inst + '.' + (BOX_KIND[b.type] === 'T' ? 'ET' : 'CV'), '"' + b.inst + '".' + (BOX_KIND[b.type] === 'T' ? 'ET' : 'CV')]));
+  (board.analog || []).forEach(a => o.push([a.addr, '%' + a.addr + '  ' + a.name + ' (Int)']));
+  if ((board.analog || []).length || scen.allow.includes('NORM_X')) MDS.forEach(m => o.push([m, '%' + m + (prog.mtags[m] ? '  ' + prog.mtags[m] : '') + ' (Real)']));
+  return (cur ? '' : '<option value="" selected disabled>Choose…</option>') + o.map(([v, t]) => `<option value="${v}"${v === cur ? ' selected' : ''}>${esc(t)}</option>`).join('');
+}
 function bitOptions(cur, mode) { // mode: contact | coil | pin
   const grp = (label, items) => items.length ? `<optgroup label="${label}">${items.map(([v, t]) => `<option value="${v}"${v === cur ? ' selected' : ''}>${esc(t)}</option>`).join('')}</optgroup>` : '';
   let h = mode === 'pin' ? `<option value=""${!cur ? ' selected' : ''}>(not connected)</option>` : (!cur ? '<option value="" selected disabled>Choose an address…</option>' : '');
@@ -788,7 +824,7 @@ function drawEl(el, x, y, k, mon) {
   if (el.t === 'CMP') {
     s += L(x, y, cx - 30, y, pIn) + L(cx + 30, y, x + w, y, pOut);
     s += `<rect x="${cx - 30}" y="${y - 17}" width="60" height="34" rx="3" fill="${on ? 'rgb(22 163 74 / .15)' : 'var(--panel)'}" stroke="${col}" stroke-width="1.5"/>`;
-    s += T(cx, y + 1, el.cmp, '', 'middle', col, 14) + T(cx, y + 13, /\.ET$/.test(el.a) ? 'Time' : 'Int', '', 'middle', 'var(--mute)', 9);
+    s += T(cx, y + 1, el.cmp, '', 'middle', col, 14) + T(cx, y + 13, opType(el.a), '', 'middle', 'var(--mute)', 9);
     const [a1, a2] = opLines(el.a);
     s += T(cx, y - 37, el.a ? a1 : '<??.?>', '', 'middle', el.a ? 'var(--teal)' : 'var(--bad)', 10.5) + T(cx, y - 24, a2, '', 'middle', 'var(--ink)', 10.5);
     s += T(cx, y + 32, el.b, '', 'middle', 'var(--ink)', 11);
@@ -812,6 +848,7 @@ ${T(cx, y - 34, a1, '', 'middle', c.op ? 'var(--teal)' : 'var(--bad)', 10.5)}${T
 }
 function boxPins(b) {
   switch (b.type) {
+    case 'NORM_X': case 'SCALE_X': return { l: [['EN'], ['MIN', b.min], ['VALUE', b.value], ['MAX', b.max]], r: [['ENO'], ['OUT']] };
     case 'TONR': return { l: [['IN'], ['R', b.r], ['PT', b.pt]], r: [['Q'], ['ET']] };
     case 'CTU': return { l: [['CU'], ['R', b.r], ['PV', b.pv]], r: [['Q'], ['CV']] };
     case 'CTD': return { l: [['CD'], ['LD', b.ld], ['PV', b.pv]], r: [['Q'], ['CV']] };
@@ -821,20 +858,21 @@ function boxPins(b) {
 }
 function drawBox(b, bx, y, k, pIn, pOut) {
   const pins = boxPins(b), rows = Math.max(pins.l.length, pins.r.length), h = 30 + rows * 22, top = y - 26;
-  const inst = plc && plc.inst[b.inst];
+  const inst = plc && plc.inst[b.inst], X = BOX_KIND[b.type] === 'X';
   let s = `<g class="el${sel === k ? ' sel' : ''}" data-k="${k}" tabindex="0" role="button"><rect class="hit" x="${bx - 60}" y="${top - 30}" width="${BW + 120}" height="${h + 36}" rx="7" fill="transparent" stroke="transparent"/>`;
-  s += T(bx + BW / 2, top - 8, '"' + b.inst + '"', '', 'middle', 'var(--teal)', 10.5);
+  if (!X) s += T(bx + BW / 2, top - 8, '"' + b.inst + '"', '', 'middle', 'var(--teal)', 10.5);
   s += `<rect x="${bx}" y="${top}" width="${BW}" height="${h}" rx="3" fill="var(--panel)" stroke="var(--wire)" stroke-width="1.4"/>`;
-  s += T(bx + BW / 2, top + 16, b.type + (BOX_KIND[b.type] === 'T' ? '  Time' : '  Int'), '', 'middle', 'var(--ink)', 12);
+  s += T(bx + BW / 2, top + 16, b.type + (BOX_KIND[b.type] === 'T' ? '  Time' : X ? (b.type === 'NORM_X' ? '  Int→Real' : '  Real') : '  Int'), '', 'middle', 'var(--ink)', 12);
   pins.l.forEach(([n, v], i) => {
     const py = y + i * 22 + (i ? 4 : 0);
     s += T(bx + 6, py + 4, n, '', 'start', 'var(--ink)', 10.5);
-    if (i) { s += `<line x1="${bx - 10}" y1="${py}" x2="${bx}" y2="${py}" stroke="var(--wire)"/>`; s += T(bx - 13, py + 4, v ? (n === 'PT' || n === 'PV' ? v : shortOp(v)) : '…', '', 'end', v ? 'var(--ink)' : 'var(--mute)', 10.5); }
+    if (i) { s += `<line x1="${bx - 10}" y1="${py}" x2="${bx}" y2="${py}" stroke="var(--wire)"/>`; s += T(bx - 13, py + 4, v ? (['PT', 'PV', 'MIN', 'MAX'].includes(n) ? v : isWord(v) ? '%' + v : shortOp(v)) : '…', '', 'end', v ? 'var(--ink)' : 'var(--mute)', 10.5); }
   });
   pins.r.forEach(([n], i) => {
     const py = y + i * 22 + (i ? 4 : 0);
     s += T(bx + BW - 6, py + 4, n, '', 'end', 'var(--ink)', 10.5);
-    if (i && running && inst) {
+    if (n === 'OUT') s += T(bx + BW + 8, py + 4, '%' + b.out + (running && plc ? ' = ' + (+(plc.words[b.out] || 0)).toFixed(3) : ''), '', 'start', running ? 'var(--flow)' : 'var(--ink)', 10.5);
+    else if (i && running && inst) {
       const v = n === 'ET' ? fmtTime(inst.ET) : n === 'CV' ? inst.CV : (inst[n] ? 'TRUE' : 'FALSE');
       s += T(bx + BW + 8, py + 4, v, '', 'start', 'var(--flow)', 10.5);
     }
@@ -937,17 +975,17 @@ function openKey(k) {
   const f = pop.querySelector('select,input'); if (f) f.focus({ preventScroll: true });
 }
 function segBtns(list, cur, name, label) { return `<div class="seg" role="group" aria-label="${label}">${list.map(t => `<button type="button" data-${name}="${t}" aria-pressed="${t === cur}">${esc(CSHORT[t] || t)}</button>`).join('')}</div>`; }
-function mTagField(op) { return /^M\d+\.\d$/.test(op || '') && !SYS[op] ? `<label for="pTag">Tag name for %${op}</label><input type="text" id="pTag" value="${esc(prog.mtags[op] || '')}" placeholder="e.g. State Red">` : ''; }
+function mTagField(op) { return (/^M\d+\.\d$/.test(op || '') || /^MD\d+$/.test(op || '')) && !SYS[op] ? `<label for="pTag">Tag name for %${op}</label><input type="text" id="pTag" value="${esc(prog.mtags[op] || '')}" placeholder="e.g. State Red">` : ''; }
 function wireTag(op) { const t = $('pTag'); if (t) t.onchange = () => mutate(() => { const v = t.value.trim().slice(0, 24); if (v) prog.mtags[op] = v; else delete prog.mtags[op]; }); }
 function popEl(k) {
   const r = getRef(k), el = r.el;
   let h = `<label>Instruction</label>${segBtns(allowC(), el.t, 'ct', 'Instruction type')}<p class="small" style="margin:4px 0 0">${esc(CNAME[el.t] || '')}</p>`;
   if (el.t === 'CMP') {
-    const ms = instList().map(b => b.inst + '.' + (BOX_KIND[b.type] === 'T' ? 'ET' : 'CV'));
+    const ms = instList().length + (board.analog || []).length;
     h += `<label for="pCmp">Comparison</label><select id="pCmp">${['==', '<>', '>=', '<=', '>', '<'].map(o => `<option${o === el.cmp ? ' selected' : ''}>${o}</option>`).join('')}</select>
-<label for="pA">IN1 (value to compare)</label><select id="pA">${el.a ? '' : '<option value="" selected disabled>Choose…</option>'}${ms.map(m => `<option value="${m}"${m === el.a ? ' selected' : ''}>"${m.replace('.', '".')}</option>`).join('')}</select>
-${ms.length ? '' : '<p class="small">Add a timer or counter box first.</p>'}
-<label for="pB">IN2 (constant)</label><input type="text" id="pB" class="mono" value="${esc(el.b)}" placeholder="T#5S">`;
+<label for="pA">IN1 (value to compare)</label><select id="pA">${valueOptions(el.a, true)}</select>
+${ms ? '' : '<p class="small">Add a timer or counter box first.</p>'}
+<label for="pB">IN2 (constant, ${opType(el.a)})</label><input type="text" id="pB" class="mono" value="${esc(el.b)}" placeholder="${{ Time: 'T#5S', Int: '10', Real: '3.0' }[opType(el.a)]}">${mTagField(el.a)}`;
   } else {
     h += `<label for="pOp">Address</label><select id="pOp">${bitOptions(el.op, 'contact')}</select>${mTagField(el.op)}`;
   }
@@ -960,7 +998,8 @@ ${ms.length ? '' : '<p class="small">Add a timer or counter box first.</p>'}
   });
   if (el.t === 'CMP') {
     $('pCmp').onchange = e => mutate(() => el.cmp = e.target.value);
-    $('pA').onchange = e => { mutate(() => { el.a = e.target.value; el.b = /\.ET$/.test(el.a) ? (parseTime(el.b) != null ? el.b : 'T#5S') : (/^-?\d+$/.test(el.b) ? el.b : '5'); }); openKey(k); };
+    $('pA').onchange = e => { mutate(() => { el.a = e.target.value; const t = opType(el.a); el.b = t === 'Time' ? (parseTime(el.b) != null ? el.b : 'T#5S') : t === 'Real' ? (isNaN(parseFloat(el.b)) || /T#/.test(el.b) ? '3.0' : el.b) : (/^-?\d+$/.test(el.b) ? el.b : '5'); }); openKey(k); };
+    wireTag(el.a);
     $('pB').onchange = e => mutate(() => { let v = e.target.value.trim().toUpperCase(); if (/\.ET$/.test(el.a) && /^\d+(\.\d+)?$/.test(v)) v = 'T#' + v + 'S'; el.b = v; });
   } else {
     $('pOp').onchange = e => { mutate(() => el.op = e.target.value); openKey(k); };
@@ -988,6 +1027,24 @@ function popCoil(k) {
 function popBox(k) {
   const r = getRef(k), b = r.n.box, kind = BOX_KIND[b.type];
   const same = allowBox().filter(t => BOX_KIND[t] === kind);
+  if (kind === 'X') {
+    pop.innerHTML = `<label>Block</label>${segBtns(same, b.type, 'bt', 'Block type')}
+<label for="pMin">MIN</label><input type="text" id="pMin" class="mono" value="${esc(b.min)}">
+<label for="pVal">VALUE</label><select id="pVal">${valueOptions(b.value, false)}</select>
+<label for="pMax">MAX</label><input type="text" id="pMax" class="mono" value="${esc(b.max)}">
+<label for="pOut">OUT (Real)</label><select id="pOut">${MDS.map(m => `<option value="${m}"${m === b.out ? ' selected' : ''}>%${m}${prog.mtags[m] ? '  ' + esc(prog.mtags[m]) : ''}</option>`).join('')}</select>${mTagField(b.out)}
+<p class="small">${b.type === 'NORM_X' ? 'OUT = (VALUE − MIN) ÷ (MAX − MIN): turns a raw value into 0.0–1.0.' : 'OUT = VALUE × (MAX − MIN) + MIN: turns 0.0–1.0 into engineering units, e.g. bar.'} Runs while EN (the rung) is TRUE.</p>
+<div class="row"><button class="btn sm" id="pDel">Delete box</button><button class="btn sm" id="pOk" style="margin-left:auto">Done</button></div>`;
+    pop.querySelectorAll('[data-bt]').forEach(x => x.onclick = () => { mutate(() => b.type = x.dataset.bt); openKey(k); });
+    $('pMin').onchange = e => mutate(() => b.min = e.target.value.trim());
+    $('pMax').onchange = e => mutate(() => b.max = e.target.value.trim());
+    $('pVal').onchange = e => mutate(() => b.value = e.target.value);
+    $('pOut').onchange = e => { mutate(() => b.out = e.target.value); openKey(k); };
+    wireTag(b.out);
+    $('pDel').onclick = () => { mutate(() => r.n.box = null); closePop(); };
+    $('pOk').onclick = closePop;
+    return;
+  }
   const pins = boxPins(b).l.slice(1).filter(p => !['PT', 'PV'].includes(p[0]));
   pop.innerHTML = `<label>Block <span class="mono">"${esc(b.inst)}"</span></label>${segBtns(same, b.type, 'bt', 'Block type')}
 ${kind === 'T' ? `<label for="pPT">PT — preset time</label><input type="text" id="pPT" class="mono" value="${esc(b.pt)}" placeholder="T#5S">`
@@ -1034,7 +1091,7 @@ $('nets').addEventListener('change', e => {
   if (t.dataset.title !== undefined) mutate(() => prog.networks[+t.dataset.title].title = t.value.slice(0, 80));
   if (t.dataset.addbox !== undefined && t.value) {
     const ni = +t.dataset.addbox, type = t.value, kind = BOX_KIND[type];
-    mutate(() => prog.networks[ni].box = kind === 'T' ? { type, inst: nextInst('T'), pt: 'T#5S', r: '' } : { type, inst: nextInst('C'), pv: '10', r: '', ld: '', cd: '' });
+    mutate(() => prog.networks[ni].box = kind === 'T' ? { type, inst: nextInst('T'), pt: 'T#5S', r: '' } : kind === 'X' ? (type === 'NORM_X' ? { type, min: '0', max: '27648', value: (board.analog || [{ addr: 'MD10' }])[0].addr, out: 'MD10' } : { type, min: '0.0', max: '10.0', value: 'MD10', out: 'MD14' }) : { type, inst: nextInst('C'), pv: '10', r: '', ld: '', cd: '' });
     openKey('box:' + ni);
   }
 });
@@ -1074,12 +1131,13 @@ function renderBoard() {
 function renderTags() {
   const rows = [...board.inputs.map(i => [i.addr, i.name]), ...board.outputs.map(o => [o.addr, o.name]),
     ...Object.entries(prog.mtags || {}).sort(), ...Object.entries(SYS)];
-  $('tagTable').innerHTML = rows.map(([a, n]) => `<tr><td>%${esc(a)}</td><td>${esc(n)}</td><td class="small">Bool</td></tr>`).join('');
+  (board.analog || []).forEach(a => rows.splice(board.inputs.length + board.outputs.length, 0, [a.addr, a.name]));
+  $('tagTable').innerHTML = rows.map(([a, n]) => `<tr><td>%${esc(a)}</td><td>${esc(n)}</td><td class="small">${/^IW/.test(a) ? 'Int' : /^MD/.test(a) ? 'Real' : 'Bool'}</td></tr>`).join('');
 }
 function updateLive() {
   const q = a => running && plc ? !!plc.mem[a] : false;
   BOARD_VIEWS[scen.board].update(q, inputs);
-  $('diLeds').innerHTML = [0, 1, 2, 3, 4, 5, 6, 7].map(i => `<span class="led${inputs['I0.' + i] ? ' on' : ''}">.${i}</span>`).join('');
+  $('diLeds').innerHTML = [0, 1, 2, 3, 4, 5, 6, 7].map(i => `<span class="led${inputs['I0.' + i] ? ' on' : ''}">.${i}</span>`).join('') + (board.inputs.some(i => /^I1/.test(i.addr)) ? '<span style="width:8px"></span>' + [0, 1].map(i => `<span class="led${inputs['I1.' + i] ? ' on' : ''}" style="width:26px">b.${i}</span>`).join('') : '');
   $('dqLeds').innerHTML = [0, 1, 2, 3, 4, 5, 6, 7].map(i => `<span class="led${q('Q0.' + i) ? ' on' : ''}">.${i}</span>`).join('');
   $('runLed').textContent = running ? 'RUN' : 'STOP'; $('runLed').className = 'led ' + (running ? 'run' : 'stopc');
   $('scanCount').textContent = plc && running ? plc.scans.toLocaleString('en-GB') : '0';
@@ -1090,6 +1148,11 @@ function updateLive() {
     const o = BOX_KIND[b.type] === 'T' ? 'Q ' + (i && i.Q ? '1' : '0') : 'QU ' + (i && i.QU ? '1' : '0') + ' QD ' + (i && i.QD ? '1' : '0');
     return `<tr><td>${esc(b.inst.replace('IEC_', '').replace('_DB', ''))} <span class="small">${b.type}</span></td><td>${v}</td><td>${o}</td></tr>`;
   }).join('')}</table>` : '';
+  const words = [...(board.analog || []).map(a => a.addr), ...[...new Set(JSON.stringify(prog).match(/MD\d+/g) || [])]];
+  if (words.length) $('watchBox').innerHTML += `<h3>Analogue and Real values</h3><table class="watch mono">${words.map(w => {
+    const v = plc && running ? (plc.words[w] || 0) : (/^IW/.test(w) && inputs[w] != null ? inputs[w] : 0);
+    return `<tr><td>%${w} <span class="small">${esc(tagOf(w))}</span></td><td></td><td>${/^MD/.test(w) ? (+v).toFixed(3) : v}</td></tr>`;
+  }).join('')}</table>`;
 }
 
 // ---------- scenario / brief / check ----------
@@ -1101,10 +1164,14 @@ $('tabs').onclick = e => { const b = e.target.closest('[data-s]'); if (b && b.da
 function renderBrief() {
   const allowed = scen.allow.map(a => ({ NO: 'NO contact', NC: 'NC contact', P: 'P edge', N: 'N edge', '=': 'Coil', S: 'Set', R: 'Reset', CMP: 'Comparators' }[a] || a)).join(' · ');
   $('brief').innerHTML = `<p class="small" style="margin:0">${scen.id} · ${esc(board.name)} board</p><h2>${esc(scen.title)}</h2>${scen.brief}
-${scen.fault ? `<div class="row seg" style="margin:10px 0">${FAULTS.map((f, i) => `<button type="button" data-fault="${i}">${f.name}</button>`).join('')}</div><p class="small">Loading a fault replaces your program (Undo brings it back).</p>` : ''}
+${scen.fault ? `<div class="row seg" style="margin:10px 0">${[{ name: 'Working program' }, ...FAULTS].map((f, j) => `<button type="button" data-fault="${j - 1}" aria-pressed="${j - 1 === curFault()}">${f.name}</button>`).join('')}</div><p class="small">Start with the <b>working program</b> to see how it should behave, then load a fault. Loading one replaces your program (Undo brings it back).</p>` : ''}
 <h3>Sequence</h3><table class="seq">${scen.seq.map(([a, b]) => `<tr><td>${esc(a)}</td><td>${esc(b)}</td></tr>`).join('')}</table>
 <h3>Instructions available</h3><p class="small" style="margin:0">${esc(allowed)}</p>`;
-  $('brief').querySelectorAll('[data-fault]').forEach(b => b.onclick = () => { setProg(FAULTS[+b.dataset.fault].make()); });
+  $('brief').querySelectorAll('[data-fault]').forEach(b => b.onclick = () => {
+    setProg(faultProg(+b.dataset.fault));
+    try { localStorage.setItem('plcgym-cyc.fault.' + scen.id, b.dataset.fault); } catch (e) { }
+    $('brief').querySelectorAll('[data-fault]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  });
 }
 function drawChart(test) {
   const W = 300, lab = 62, lane = 18, tr = test.trace, Tm = tr[tr.length - 1].t, sx = t => lab + (t / Tm) * (W - lab - 6);
@@ -1130,10 +1197,11 @@ $('checkBtn').onclick = () => {
   if (errs.length) { $('results').innerHTML = `<div class="verdict fail">Fix the compile errors first.</div>`; return; }
   let res;
   try { res = scen.tests(prog, board); } catch (e) { $('results').innerHTML = `<div class="verdict fail">The checker could not run this program.</div>`; return; }
-  const must = res.filter(r => !r.optional), ok = must.every(r => !r.err);
-  passed[scen.id] = ok || !!passed[scen.id]; store.set('passed', passed); renderTabs();
+  if (!res.length) { $('results').innerHTML = `<div class="verdict pass">Free play — there are no checks for this task.</div>`; return; }
+  const must = res.filter(r => !r.optional), ok = must.every(r => !r.err), demo = scen.fault && curFault() < 0;
+  if (!demo) passed[scen.id] = ok || !!passed[scen.id]; store.set('passed', passed); renderTabs();
   const failChart = res.find(r => r.trace && r.err) || res.find(r => r.trace);
-  $('results').innerHTML = `<div class="verdict ${ok ? 'pass' : 'fail'}">${ok ? 'All checks passed — show your assessor.' : (must.filter(r => r.err).length + ' of ' + must.length + ' checks failed.')}</div>
+  $('results').innerHTML = `<div class="verdict ${ok ? 'pass' : 'fail'}">${demo ? (ok ? 'This is the working program, so every check passes. Now load a fault, find it and fix it.' : 'This started as the working program and you have changed it, so some checks now fail. Load a fault to start the task.') : ok ? 'All checks passed — show your assessor.' : (must.filter(r => r.err).length + ' of ' + must.length + ' checks failed.')}</div>
 <ul class="res">${res.map(r => `<li><span class="${r.err ? (r.optional ? 'op' : 'no') : 'ok'}">${r.err ? (r.optional ? '–' : '✗') : '✓'}</span><span>${esc(r.name)}${r.err ? `<small>${esc(r.err)}</small>` : ''}</span></li>`).join('')}</ul>${failChart ? drawChart(failChart) : ''}`;
 };
 
@@ -1144,6 +1212,10 @@ function load(id) {
   store.set('scenario', id);
   prog = store.get('prog.' + id) || starter(id); prog.mtags = prog.mtags || {};
   undoStack = []; plc = null; showErrs([]); $('results').innerHTML = '';
+  for (const k in inputs) delete inputs[k];
+  board.inputs.forEach(i => inputs[i.addr] = !!i.nc);
+  if (BOARD_VIEWS[scen.board].setScenario) BOARD_VIEWS[scen.board].setScenario(scen);
+  document.querySelector('main').classList.toggle('wide', !!board.wide);
   renderTabs(); renderBrief(); renderBoard(); renderNets(); renderTags(); renderCopyFrom(); updateLive();
 }
 
@@ -1151,12 +1223,14 @@ function load(id) {
 let last = performance.now(), acc = 0, lastDraw = 0;
 function frame(now) {
   const dt = Math.min(250, now - last); last = now;
-  if (running && plc) { acc += dt * speed; let n = 0; while (acc >= DT && n < 600) { plc.scan(inputs); acc -= DT; n++; } }
-  else acc = 0;
-  if (BOARD_VIEWS[scen.board].tick) BOARD_VIEWS[scen.board].tick(dt * speed / 1000, a => running && plc ? !!plc.mem[a] : false, inputs);
+  const V = BOARD_VIEWS[scen.board], pl = V.plant;
+  if (running && plc) {
+    acc += dt * speed; let n = 0;
+    while (acc >= DT && n < 600) { if (pl) pl.feed(inputs); plc.scan(inputs); if (pl) pl.step(DT / 1000, a => !!plc.mem[a]); acc -= DT; n++; }
+  } else acc = 0;
+  if (V.tick) V.tick(dt * speed / 1000, a => running && plc ? !!plc.mem[a] : false, inputs, running);
   if (now - lastDraw > 110) { lastDraw = now; if (running) { updateLive(); refreshLadders(); } }
-  let lastW = 0; new ResizeObserver(() => { const w = $('nets').clientWidth; if (Math.abs(w - lastW) > 20) { lastW = w; refreshLadders(); } }).observe($('nets'));
-requestAnimationFrame(frame);
+  requestAnimationFrame(frame);
 }
 board = BOARDS[SCENARIOS[0].board];
 const startId = store.get('scenario');
