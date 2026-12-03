@@ -598,7 +598,7 @@ const SCENARIOS = [
     brief: `<p>Booklet Task 5a. Use <b>A = Green Start</b> (I0.0) and <b>B = Blue Reset</b> (I0.2) to build all seven logic functions.</p>
 <ul><li>AND → Red Beacon Q0.0 · OR → Amber Beacon Q0.1 · XOR → Green Beacon Q0.2 · NAND → Buzzer Q0.3</li>
 <li>NOR → %M10.0 · XNOR → %M10.1 · NOT A → %M10.2 (watch these in monitoring)</li></ul>
-<p class="hint">Fill in each truth table in your booklet, then press the buttons to prove it.</p>`,
+<p class="hint">Fill in each truth table in your booklet, then press the buttons to prove it. Tick <b>Latch buttons</b> under the rig so you can hold A and B at the same time.</p>`,
     seq: [['A=0 B=0', 'NAND, NOR, XNOR, NOT'], ['A=1 B=0', 'OR, XOR, NAND'], ['A=0 B=1', 'OR, XOR, NAND, NOT'], ['A=1 B=1', 'AND, OR, XNOR']],
     tests(prog, board) {
       const G = [['AND', 'Q0.0', (a, b) => a && b], ['OR', 'Q0.1', (a, b) => a || b], ['XOR', 'Q0.2', (a, b) => a !== b], ['NAND', 'Q0.3', (a, b) => !(a && b)],
@@ -876,7 +876,7 @@ const RV = (() => {
   const X0 = 1490, K = 2, sx = mm => X0 - mm * K;           // picture: 2 px per mm, loading end at x 1490
   const LANE_Y = 363, DEPTH = 34;                             // parts ride against the near guide
   const BIN = { R: [1036, 438], L: [756, 438] };
-  let plant = null, scen = null, layer = null, setIn = null, beltOff = 0, logIdx = 0, msgs = [], bins = { L: [], R: [] }, estop = false, sel = 'O';
+  let held = {}, plant = null, scen = null, layer = null, setIn = null, beltOff = 0, logIdx = 0, msgs = [], bins = { L: [], R: [] }, estop = false, sel = 'O';
   function reset() { plant = new RigPlant(); logIdx = 0; msgs = []; bins = { L: [], R: [] }; const a = typeof document !== 'undefined' && $('rigAir'); if (a) plant.air = +a.value; }
   reset();
   const say = (t, kind) => { msgs.unshift({ t, kind, age: 0 }); msgs = msgs.slice(0, 3); };
@@ -943,6 +943,7 @@ const RV = (() => {
     if (q('Q0.3')) h += `<path d="M452 84 q12 10 0 22 M462 76 q20 18 0 38" stroke="#f59e0b" stroke-width="4" fill="none" stroke-linecap="round"/>`;
     // control box live states
     if (estop) h += `<circle cx="466" cy="786" r="32" fill="#000" opacity=".28"/>` + pill(466, 742, 'PRESSED', 86);
+    [['I0.2', 340, 700], ['I0.1', 340, 788], ['I0.0', 340, 876], ['I0.3', 466, 876]].forEach(([a, x, y]) => { if (held[a]) h += `<circle cx="${x}" cy="${y}" r="38" fill="none" stroke="#f59e0b" stroke-width="5"/><circle cx="${x}" cy="${y}" r="27" fill="#000" opacity=".25"/>`; });
     h += `<rect x="${{ FWD: 451, O: 461, REV: 471 }[sel]}" y="684" width="10" height="24" rx="3" fill="#2cc3c3" opacity=".55"/>`;
     // labels
     h += pill(466, 668, sel === 'O' ? 'O · off' : sel === 'FWD' ? 'I · FWD %I1.0' : 'II · REV %I1.1', sel === 'O' ? 70 : 124);
@@ -990,22 +991,28 @@ ${hot('id="rEstopBtn"', 466, 788, 50, 'Emergency stop, input I0.4 — click to p
 </svg>`;
   }
   function render(card, board, si, actions = {}) {
-    setIn = si; reset(); estop = false; sel = 'O';
+    setIn = si; reset(); estop = false; sel = 'O'; held = {};
     card.innerHTML = `<h2 style="margin-bottom:10px">${esc(board.name)}</h2>${svg()}
 <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center"><span class="small" style="margin-right:4px">Load a part:</span>
 ${[['Small plastic', 0, 0], ['Large plastic', 0, 1], ['Small metal', 1, 0], ['Large metal', 1, 1]].map(([t, m, l]) => `<button class="btn sm" type="button" data-part="${m}${l}">${t}</button>`).join('')}
 <button class="btn sm" type="button" id="rClear">Clear belt &amp; bins</button></div>
+<label class="small" style="display:flex;gap:8px;align-items:center;margin-top:10px;cursor:pointer"><input type="checkbox" id="rLatch" style="width:20px;height:20px"> <span><b>Latch buttons</b> — click a button once to hold it, click again to release (lets you hold two buttons at once, e.g. for the logic gates)</span></label>
 <label class="small" style="display:flex;gap:10px;align-items:center;margin-top:10px">Air pressure <input type="range" id="rigAir" min="0" max="8" step="0.1" value="4" style="flex:1"> <span id="rigAirV" class="mono">4.0 bar</span></label>
 <div id="rMsgs" aria-live="polite"></div>
 <p class="small" style="margin:8px 0 0">Click the buttons on the control box. Stop and E-Stop are wired NC: their inputs are ON until pressed. Click the E-Stop to latch it, again to release. Click I, O or II on the rocker for the belt direction. Hold a sensor to block it by hand.</p>`;
     layer = $('rLayer');
     const mom = (el, a, nc) => {
-      const p = v => setIn(a, nc ? !v : v);
-      el.addEventListener('pointerdown', e => { e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch (x) { } p(true); });
-      ['pointerup', 'pointercancel'].forEach(ev => el.addEventListener(ev, () => p(false)));
-      el.addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); p(true); } });
-      el.addEventListener('keyup', e => { if (e.key === ' ' || e.key === 'Enter') p(false); });
+      const p = v => { held[a] = v; setIn(a, nc ? !v : v); };
+      // Latch mode: a click toggles the button held/released, so two buttons can be "held" with one mouse.
+      const down = () => { if ($('rLatch').checked) p(!held[a]); else p(true); };
+      const up = () => { if (!$('rLatch').checked) p(false); };
+      el.addEventListener('pointerdown', e => { e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch (x) { } down(); });
+      ['pointerup', 'pointercancel'].forEach(ev => el.addEventListener(ev, up));
+      el.addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); down(); } });
+      el.addEventListener('keyup', e => { if (e.key === ' ' || e.key === 'Enter') up(); });
     };
+    $('rLatch').onchange = () => { if (!$('rLatch').checked) for (const a in held) if (held[a]) p0(a); };
+    const p0 = a => { held[a] = false; setIn(a, a === 'I0.1'); };
     card.querySelectorAll('[data-rbtn]').forEach(el => mom(el, el.dataset.rbtn, el.dataset.rbtn === 'I0.1'));
     card.querySelectorAll('[data-rsen]').forEach(el => {
       const a = el.dataset.rsen, p = v => { plant.hand[a] = v; };
