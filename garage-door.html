@@ -1,0 +1,1483 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Garage Door · PLC Trainer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a workshop tool — calm, technical, exact, like TIA Portal on a good day.
+   IDEA: the student's bench: TIA program editor on the left, the college's own PCB trainer on the right.
+   PICTURE: the live ladder editor plus the green Traffic Light Simulator board, lit by the student's program.
+   COLOUR and TYPE: Siemens petrol teal on clean white/slate; PCB green + silkscreen yellow; IBM Plex Sans + Plex Mono for addresses.
+   LAYOUT: task brief | editor | board + CPU status; stacks board, task, editor on phones. */
+:root{color-scheme:light dark;
+--bg:light-dark(#eef2f3,#0d1a1f);--panel:light-dark(#ffffff,#13252c);--ink:light-dark(#0b2530,#e3eef0);--mute:light-dark(#5a6f76,#8ea6ad);
+--line:light-dark(#d5dfe2,#24414a);--teal:light-dark(#00838a,#2cc3c3);--tealbg:light-dark(#e0f3f3,#103a3d);
+--flow:#16a34a;--noflow:light-dark(#3b6fd1,#6f9bf0);--wire:light-dark(#22343a,#c4d4d8);--bad:light-dark(#c0262d,#ff6b6b);--good:light-dark(#15803d,#4ade80);
+--pcb:#17602a;--silk:#f1df63}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+button,select,input{font:inherit;color:inherit}
+.mono{font-family:"IBM Plex Mono",ui-monospace,monospace}
+header{background:var(--panel);border-bottom:1px solid var(--line);padding:10px max(2vw,12px);display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+header h1{font-size:19px;margin:0;font-weight:700;letter-spacing:-.01em;white-space:nowrap}
+header h1 span{color:var(--teal)}
+.tabs{display:flex;gap:6px;overflow-x:auto;flex:1;padding:2px}
+.tab{flex:none;border:1px solid var(--line);background:transparent;border-radius:8px;padding:6px 11px;cursor:pointer;min-height:40px;text-align:left;line-height:1.2}
+.tab b{display:block;font-size:13px}.tab small{font-size:12px;color:var(--mute)}
+.tab[aria-selected=true]{background:var(--teal);border-color:var(--teal);color:#fff}.tab[aria-selected=true] small{color:#e6fbfb}
+.tab.done b::after{content:" ✓";color:var(--good)}.tab[aria-selected=true].done b::after{color:#fff}
+main{display:grid;grid-template-columns:300px minmax(0,1fr) 410px;gap:14px;padding:14px max(2vw,12px);align-items:start}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+.col{display:grid;gap:14px}
+h2{font-size:20px;line-height:1.15;margin:0 0 8px}h3{font-size:15px;margin:14px 0 6px}
+.brief p,.brief li{font-size:14.5px}.brief ul{padding-left:18px;margin:6px 0}.hint{color:var(--mute);font-size:13.5px}
+table.seq{width:100%;border-collapse:collapse;font-size:13.5px}.seq td{border-top:1px solid var(--line);padding:5px 4px}.seq td+td{text-align:right;white-space:nowrap;color:var(--mute)}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:8px 12px;cursor:pointer;min-height:40px;white-space:nowrap}
+.btn:hover{border-color:var(--teal)}.btn:focus-visible,.tab:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--teal);outline-offset:1px}
+.btn.pri{background:var(--teal);border-color:var(--teal);color:#fff;font-weight:600}
+.btn.run{background:var(--flow);border-color:var(--flow);color:#fff;font-weight:600}.btn.stop{background:var(--bad);border-color:var(--bad);color:#fff;font-weight:600}
+.btn.sm{min-height:32px;padding:4px 9px;font-size:13px}
+select,input[type=text]{border:1px solid var(--line);background:var(--panel);border-radius:7px;padding:6px 8px;min-height:38px;font-size:16px}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;position:sticky;top:0;z-index:5;background:var(--bg);padding:6px 0 10px}
+.toolbar .sp{flex:1}
+.errs{border:1px solid var(--bad);color:var(--bad);border-radius:10px;padding:10px 14px;margin-bottom:12px;font-size:14px}.errs ul{margin:4px 0 0;padding-left:18px}
+.net{background:var(--panel);border:1px solid var(--line);border-radius:10px;margin-bottom:12px;overflow:hidden}
+.nethead{display:flex;gap:8px;align-items:center;padding:6px 10px;background:light-dark(#e9eff1,#183039);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.nethead b{font-size:14px;white-space:nowrap}.nethead input{flex:1;min-height:32px;font-size:14px;padding:3px 8px;min-width:120px}
+.nethead select{min-height:32px;font-size:13px;padding:2px 6px}
+.ladder{overflow-x:auto}.ladder svg{display:block}
+svg .el{cursor:pointer}svg .el:hover .hit{fill:var(--tealbg)}svg .el.sel .hit{fill:var(--tealbg);stroke:var(--teal)}
+svg .slot{cursor:pointer}svg .slot circle{fill:var(--panel);stroke:var(--teal)}svg .slot:hover circle{fill:var(--teal)}svg .slot:hover path{stroke:#fff}
+.empty{border:2px dashed var(--line);border-radius:12px;padding:30px;text-align:center;color:var(--mute)}
+#pop{position:absolute;z-index:50;width:300px;background:var(--panel);border:1px solid var(--teal);border-radius:12px;box-shadow:0 12px 40px rgb(0 0 0 / .22);padding:14px;display:none}
+#pop label{display:block;font-size:12.5px;color:var(--mute);margin:8px 0 3px}#pop select,#pop input{width:100%}
+#pop .row{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.seg{display:flex;gap:4px;flex-wrap:wrap}.seg button{flex:1;min-width:44px;min-height:36px;border:1px solid var(--line);background:var(--panel);border-radius:7px;cursor:pointer;font-size:13px}
+.seg button[aria-pressed=true]{background:var(--teal);color:#fff;border-color:var(--teal)}
+.res{list-style:none;padding:0;margin:8px 0 0;font-size:14px}.res li{padding:7px 0;border-top:1px solid var(--line);display:grid;grid-template-columns:22px minmax(0,1fr);gap:4px}
+.res .ok{color:var(--good);font-weight:700}.res .no{color:var(--bad);font-weight:700}.res .op{color:var(--mute)}.res small{display:block;color:var(--mute)}
+.verdict{font-weight:600;margin-top:10px;padding:10px 12px;border-radius:8px}.verdict.pass{background:light-dark(#dcfce7,#0f3a22);color:var(--good)}.verdict.fail{background:light-dark(#fee2e2,#43161a);color:var(--bad)}
+.board svg{width:100%;height:auto;display:block;border-radius:10px;touch-action:none}
+.cpu{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:13.5px;align-items:center}
+.leds{display:flex;gap:4px;flex-wrap:wrap}.led{width:20px;height:20px;border-radius:4px;background:light-dark(#d9e2e4,#203840);font:10px/20px "IBM Plex Mono",monospace;text-align:center;color:var(--mute)}
+.led.on{background:#22c55e;color:#04230f}.led.run{background:#22c55e}.led.stopc{background:#f59e0b}
+.watch{width:100%;border-collapse:collapse;font-size:13px}.watch td,.watch th{padding:4px;border-top:1px solid var(--line);text-align:left}.watch td:last-child,.watch th:last-child{text-align:right}
+.tags{width:100%;border-collapse:collapse;font-size:13px}.tags td{padding:3px 4px;border-top:1px solid var(--line)}.tags td:first-child{color:var(--teal);white-space:nowrap}
+.fig{position:relative;height:0;overflow:hidden}.chart svg{width:100%;display:block}
+.small{font-size:13px;color:var(--mute)}
+details summary{cursor:pointer;font-weight:600;font-size:14px}
+main.wide #boardCol{grid-column:2/4;grid-row:1;grid-template-columns:minmax(0,1fr) 290px;align-items:start}main.wide #boardCard{grid-row:1/4}main.wide #edCol{grid-column:2/4;grid-row:2}main.wide #taskCol{grid-row:1/3}
+@media(max-width:1360px){main.wide #boardCol{grid-column:1/-1;grid-row:2}main.wide #edCol{grid-column:1/-1;grid-row:3}main.wide #taskCol{grid-column:1/-1;grid-row:1}}
+@media(max-width:1360px){main{grid-template-columns:minmax(0,1fr) 360px}#taskCol{grid-column:1/-1;grid-row:1}#taskCol{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+@media(max-width:860px){main.wide #boardCol{grid-template-columns:minmax(0,1fr);grid-row:1}main.wide #boardCard{grid-row:auto}main.wide #taskCol{grid-row:2}main.wide #edCol{grid-row:3}main{grid-template-columns:minmax(0,1fr)}#taskCol{grid-template-columns:minmax(0,1fr);grid-row:2}#boardCol{grid-row:1}#edCol{grid-row:3}header h1{font-size:17px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <a class="btn sm" href="index.html" style="text-decoration:none;display:inline-flex;align-items:center">← All boards</a>
+  <h1>Garage Door <span>· S7-1200 ladder trainer</span></h1>
+  <nav class="tabs" id="tabs" role="tablist"></nav>
+</header>
+<main>
+  <section class="col" id="taskCol">
+    <div class="card brief" id="brief"></div>
+    <div class="card" id="checkCard">
+      <h2>Check your program</h2>
+      <p class="small">Runs your program on a fresh PLC at high speed and tests it against the specification.</p>
+      <button class="btn pri" id="checkBtn">Check my program</button>
+      <div id="results"></div>
+    </div>
+  </section>
+  <section id="edCol">
+    <div class="toolbar">
+      <button class="btn run" id="runBtn">▶ Run</button>
+      <button class="btn" id="restartBtn" title="Cold restart: clears memory, timers and counters">Restart</button>
+      <select id="speed" aria-label="Simulation speed"><option value="1">Speed ×1</option><option value="2">×2</option><option value="5">×5</option></select>
+      <span class="sp"></span>
+      <button class="btn" id="undoBtn">Undo</button>
+      <select id="copyFrom" aria-label="Start from another program"></select>
+      <button class="btn" id="clearBtn">Clear</button>
+      <button class="btn pri" id="addNet">+ Network</button>
+    </div>
+    <div id="errs"></div>
+    <div id="nets"></div>
+  </section>
+  <section class="col" id="boardCol">
+    <div class="card board" id="boardCard"></div>
+    <div class="card">
+      <div class="cpu">
+        <span>CPU 1215C</span><span><span class="led" id="runLed" style="display:inline-block;vertical-align:middle;width:44px;font-weight:600"></span></span>
+        <span>DI a</span><div class="leds" id="diLeds"></div>
+        <span>DQ a</span><div class="leds" id="dqLeds"></div>
+        <span>Scans</span><span class="mono" id="scanCount">0</span>
+        <span>Cycle</span><span class="mono">10 ms (simulated)</span>
+      </div>
+      <div id="watchBox"></div>
+    </div>
+    <div class="card">
+      <details><summary>Tag table</summary><table class="tags mono" id="tagTable"></table>
+      <p class="small">%M1.0–%M1.3 are the CPU system memory byte (FirstScan, AlwaysTRUE, AlwaysFALSE) and are read-only.</p></details>
+    </div>
+  </section>
+</main>
+<div id="pop" role="dialog" aria-label="Edit instruction"></div>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const LED_HEX = { red: '#ff3b30', amber: '#ffb000', green: '#2bd96b' };
+function ledColors(c) { return { red: ['#ff3b30', '#4a1512'], amber: ['#ffb000', '#4a3510'], green: ['#2bd96b', '#123d22'] }[c]; }
+// ===== PLC ENGINE (S7-1200 style ladder) =====
+const DT = 10; // ms per simulated scan
+const SYS = { 'M1.0': 'FirstScan', 'M1.2': 'AlwaysTRUE', 'M1.3': 'AlwaysFALSE' };
+const BOX_KIND = { TON: 'T', TOF: 'T', TP: 'T', TONR: 'T', CTU: 'C', CTD: 'C', CTUD: 'C', NORM_X: 'X', SCALE_X: 'X' };
+const isWord = op => /^(IW|MD)\d+$/.test(op || '');
+const isValueOp = op => isMember(op) && /\.(ET|CV)$/.test(op) || isWord(op);
+const opType = op => /\.ET$/.test(op || '') ? 'Time' : /^MD/.test(op || '') ? 'Real' : 'Int';
+const hasInst = b => b && (BOX_KIND[b.type] === 'T' || BOX_KIND[b.type] === 'C');
+
+function parseTime(s) {
+  if (s == null) return null;
+  s = String(s).trim().toUpperCase().replace(/_/g, '');
+  const m = s.match(/^T#(?:(\d+(?:\.\d+)?)D)?(?:(\d+(?:\.\d+)?)H)?(?:(\d+(?:\.\d+)?)M(?!S))?(?:(\d+(?:\.\d+)?)S)?(?:(\d+)MS)?$/);
+  if (!m || s === 'T#') return null;
+  const [, d, h, mi, se, ms] = m;
+  return Math.round((+d || 0) * 864e5 + (+h || 0) * 36e5 + (+mi || 0) * 6e4 + (+se || 0) * 1e3 + (+ms || 0));
+}
+function fmtTime(ms) {
+  ms = Math.max(0, Math.round(ms));
+  const s = Math.floor(ms / 1000), r = ms % 1000;
+  if (!s) return 'T#' + r + 'MS';
+  return 'T#' + s + 'S' + (r ? '_' + r + 'MS' : '');
+}
+function isBitAddr(op) { return /^[IQM]\d+\.[0-7]$/.test(op || ''); }
+function isMember(op) { return /^IEC_(Timer|Counter)_\d+_DB\.(Q|QU|QD|ET|CV)$/.test(op || ''); }
+function validBit(op) { return isBitAddr(op) || (isMember(op) && /\.(Q|QU|QD)$/.test(op)); }
+
+class PLC {
+  constructor(prog) {
+    this.prog = prog;
+    this.mem = {};          // bit image: 'I0.0' -> bool
+    this.words = {};        // IW (raw analogue) and MD (Real) values
+    this.inst = {};         // instance DBs
+    this.edge = new Map();  // edge memory per element
+    this.mon = new Map();   // monitoring data per element/coil/box
+    this.first = true; this.scans = 0; this.t = 0;
+    for (const n of prog.networks) if (hasInst(n.box)) this.inst[n.box.inst] = this.newInst(n.box);
+  }
+  newInst(b) {
+    return BOX_KIND[b.type] === 'T' ? { kind: 'T', Q: false, ET: 0, IN: false, run: false }
+      : { kind: 'C', QU: false, QD: false, CV: 0, pCU: false, pCD: false };
+  }
+  bit(op) {
+    if (!op) return false;
+    if (op === 'M1.0') return this.first;
+    if (op === 'M1.2') return true;
+    if (op === 'M1.3') return false;
+    if (isMember(op)) {
+      const [name, mb] = op.split('.');
+      const i = this.inst[name]; if (!i) return false;
+      if (mb === 'Q') return i.kind === 'T' ? i.Q : i.QU;
+      return !!i[mb];
+    }
+    return !!this.mem[op];
+  }
+  val(op, dtype) {
+    if (isMember(op)) {
+      const [name, mb] = op.split('.');
+      const i = this.inst[name]; if (!i) return 0;
+      return i[mb] | 0;
+    }
+    if (isWord(op)) return this.words[op] || 0;
+    if (dtype === 'Time') { const t = parseTime(op); return t == null ? 0 : t; }
+    if (dtype === 'Real') { const r = parseFloat(op); return isNaN(r) ? 0 : r; }
+    const n = parseInt(op, 10); return isNaN(n) ? 0 : n;
+  }
+  setBit(op, v) { if (isBitAddr(op) && !SYS[op] && op[0] !== 'I') this.mem[op] = !!v; }
+  contact(el) {
+    let c;
+    switch (el.t) {
+      case 'NO': c = this.bit(el.op); break;
+      case 'NC': c = !this.bit(el.op); break;
+      case 'P': case 'N': {
+        const v = this.bit(el.op), prev = !!this.edge.get(el);
+        this.edge.set(el, v);
+        c = el.t === 'P' ? (v && !prev) : (!v && prev); break;
+      }
+      case 'CMP': {
+        const dt = opType(el.a);
+        const a = this.val(el.a, dt), b = this.val(el.b, dt);
+        c = { '==': a === b, '<>': a !== b, '>=': a >= b, '<=': a <= b, '>': a > b, '<': a < b }[el.cmp];
+        break;
+      }
+      default: c = false;
+    }
+    return !!c;
+  }
+  runBox(b, IN, dt) {
+    if (BOX_KIND[b.type] === 'X') {
+      if (IN) {
+        const mn = parseFloat(b.min) || 0, mx = parseFloat(b.max) || 0, v = this.val(b.value, 'Real');
+        const out = b.type === 'NORM_X' ? (mx === mn ? 0 : (v - mn) / (mx - mn)) : v * (mx - mn) + mn;
+        if (/^MD\d+$/.test(b.out || '')) this.words[b.out] = out;
+      }
+      return IN;
+    }
+    const i = this.inst[b.inst] || (this.inst[b.inst] = this.newInst(b));
+    const PT = parseTime(b.pt) || 0, PV = parseInt(b.pv, 10) || 0;
+    switch (b.type) {
+      case 'TON':
+        if (IN) { i.ET = i.IN ? Math.min(PT, i.ET + dt) : 0; i.Q = i.ET >= PT; }
+        else { i.ET = 0; i.Q = false; }
+        break;
+      case 'TOF':
+        if (IN) { i.ET = 0; i.Q = true; i.run = false; }
+        else if (i.IN || i.run) { i.run = true; i.ET = i.IN ? 0 : Math.min(PT, i.ET + dt); if (i.ET >= PT) { i.Q = false; i.run = false; } }
+        break;
+      case 'TP':
+        if (i.run) { i.ET = Math.min(PT, i.ET + dt); if (i.ET >= PT) { i.run = false; i.Q = false; } }
+        else if (IN && !i.IN && !i.Q && (i.ET === 0 || i.ET >= PT)) { i.run = true; i.Q = PT > 0; i.ET = 0; }
+        if (!i.run && !IN && i.ET >= PT) i.ET = 0;
+        break;
+      case 'TONR':
+        if (this.bit(b.r)) { i.ET = 0; i.Q = false; }
+        else { if (IN && i.IN) i.ET = Math.min(PT, i.ET + dt); i.Q = i.ET >= PT; }
+        break;
+      case 'CTU':
+        if (this.bit(b.r)) i.CV = 0; else if (IN && !i.pCU && i.CV < 32767) i.CV++;
+        i.pCU = IN; i.QU = i.CV >= PV; break;
+      case 'CTD':
+        if (this.bit(b.ld)) i.CV = PV; else if (IN && !i.pCD && i.CV > -32768) i.CV--;
+        i.pCD = IN; i.QD = i.CV <= 0; break;
+      case 'CTUD': {
+        const cd = this.bit(b.cd);
+        if (this.bit(b.r)) i.CV = 0;
+        else if (this.bit(b.ld)) i.CV = PV;
+        else {
+          if (IN && !i.pCU && i.CV < 32767) i.CV++;
+          if (cd && !i.pCD && i.CV > -32768) i.CV--;
+        }
+        i.pCU = IN; i.pCD = cd; i.QU = i.CV >= PV; i.QD = i.CV <= 0; break;
+      }
+    }
+    i.IN = IN;
+    if (i.kind === 'T') return i.Q;
+    return b.type === 'CTD' ? i.QD : i.QU;
+  }
+  scan(inputs, dt = DT) {
+    for (const k in inputs) { if (/^IW/.test(k)) this.words[k] = inputs[k] | 0; else if (k[0] === 'I') this.mem[k] = !!inputs[k]; }
+    const mon = this.mon; mon.clear();
+    for (const n of this.prog.networks) {
+      let p = true;
+      for (const g of n.groups) {
+        const gin = p; let gout = false;
+        for (const br of g.branches) {
+          let q = gin;
+          for (const el of br) {
+            const c = this.contact(el); const inP = q; q = q && c;
+            mon.set(el, { in: inP, out: q, c });
+          }
+          mon.set(br, q); gout = gout || q;
+        }
+        mon.set(g, { in: gin, out: gout }); p = gout;
+      }
+      mon.set(n, p);
+      let cp = p;
+      if (n.box) { cp = this.runBox(n.box, p, dt); mon.set(n.box, { in: p, out: cp }); }
+      for (const c of n.coils) {
+        if (c.type === '=') this.setBit(c.op, cp);
+        else if (c.type === 'S' && cp) this.setBit(c.op, true);
+        else if (c.type === 'R' && cp) this.setBit(c.op, false);
+        mon.set(c, cp);
+      }
+    }
+    this.first = false; this.scans++; this.t += dt;
+    const out = {};
+    for (const k in this.mem) if (k[0] === 'Q') out[k] = this.mem[k];
+    return out;
+  }
+}
+
+// ===== Program helpers =====
+function allEls(prog) {
+  const r = [];
+  prog.networks.forEach(n => n.groups.forEach(g => g.branches.forEach(b => b.forEach(e => r.push(e)))));
+  return r;
+}
+function problems(prog, board) {
+  const errs = [];
+  const used = new Set(prog.networks.filter(n => hasInst(n.box)).map(n => n.box.inst));
+  prog.networks.forEach((n, ni) => {
+    const where = 'Network ' + (ni + 1);
+    if (!n.coils.length && !n.box) errs.push(where + ': rung has no output (coil or box).');
+    n.groups.forEach(g => g.branches.forEach(b => b.forEach(e => {
+      if (e.t === 'CMP') {
+        if (!isValueOp(e.a)) errs.push(where + ': comparator IN1 must be a timer ET, counter CV' + (board && board.analog ? ', %IW64 or a %MD value' : '') + '.');
+        else if (isMember(e.a) && !used.has(e.a.split('.')[0])) errs.push(where + ': ' + e.a + ' does not exist.');
+        const dt = opType(e.a);
+        if (dt === 'Real' && isNaN(parseFloat(e.b))) errs.push(where + ': comparator IN2 needs a number, e.g. 3.0.');
+        if (dt === 'Time' && parseTime(e.b) == null) errs.push(where + ': comparator IN2 needs a time like T#5S.');
+        if (dt === 'Int' && !/^-?\d+$/.test(String(e.b).trim())) errs.push(where + ': comparator IN2 needs a whole number.');
+      } else if (!validBit(e.op)) errs.push(where + ': a contact has no valid address.');
+      else if (isMember(e.op) && !used.has(e.op.split('.')[0])) errs.push(where + ': ' + e.op + ' does not exist.');
+    })));
+    n.coils.forEach(c => {
+      if (!isBitAddr(c.op)) errs.push(where + ': a coil has no valid address.');
+      else if (c.op[0] === 'I') errs.push(where + ': a coil cannot write to an input (' + c.op + ').');
+      else if (SYS[c.op]) errs.push(where + ': ' + c.op + ' is a system memory bit and is read-only.');
+    });
+    if (n.box) {
+      const b = n.box;
+      if (BOX_KIND[b.type] === 'T' && !parseTime(b.pt)) errs.push(where + ': ' + b.type + ' needs a preset time PT, e.g. T#5S.');
+      if (BOX_KIND[b.type] === 'C' && !/^\d+$/.test(String(b.pv).trim())) errs.push(where + ': ' + b.type + ' needs a preset value PV.');
+      if (BOX_KIND[b.type] === 'X') {
+        if (isNaN(parseFloat(b.min)) || isNaN(parseFloat(b.max))) errs.push(where + ': ' + b.type + ' needs MIN and MAX numbers.');
+        if (!isWord(b.value)) errs.push(where + ': ' + b.type + ' VALUE must be %IW64 or a %MD value.');
+        if (!/^MD\d+$/.test(b.out || '')) errs.push(where + ': ' + b.type + ' OUT must be a %MD (Real) address.');
+      }
+    }
+  });
+  const insts = prog.networks.filter(n => hasInst(n.box)).map(n => n.box.inst);
+  const dup = insts.filter((x, i) => insts.indexOf(x) !== i);
+  if (dup.length) errs.push('Instance ' + dup[0] + ' is used by more than one block — each timer/counter needs its own DB.');
+  return errs;
+}
+
+// ===== Test harness =====
+class Harness {
+  constructor(prog, board) {
+    this.plc = new PLC(prog); this.inp = {}; this.t = 0; this.trace = [];
+    for (const i of board.inputs) this.inp[i.addr] = !!i.nc;
+    this.plant = board.makePlant ? board.makePlant() : null;
+  }
+  set(a, v) { if (this.plant && this.plant.hand && a in this.plant.hand) this.plant.hand[a] = v; else this.inp[a] = v; }
+  run(ms) {
+    const n = Math.round(ms / DT);
+    for (let k = 0; k < n; k++) {
+      if (this.plant) this.plant.feed(this.inp);
+      const out = this.plc.scan(this.inp); this.t += DT;
+      if (this.plant) this.plant.step(DT / 1000, a => !!this.plc.mem[a]);
+      this.trace.push({ t: this.t, q: { ...out }, i: { ...this.inp } });
+    }
+  }
+  q(a) { return !!this.plc.mem[a]; }
+  pat(addrs) { return addrs.map(a => this.q(a) ? 1 : 0).join(''); }
+  press(a, ms = 300) { this.set(a, true); this.run(ms); this.set(a, false); }
+}
+function patAt(rec, addrs) { return addrs.map(a => rec.q[a] ? 1 : 0).join(''); }
+function segments(trace, addrs, from = 0, to = Infinity) {
+  const segs = [];
+  for (const r of trace) {
+    if (r.t <= from || r.t > to) continue;
+    const p = patAt(r, addrs), last = segs[segs.length - 1];
+    if (last && last.p === p) last.end = r.t; else segs.push({ p, start: r.t - DT, end: r.t });
+  }
+  // remove single-scan glitches (< 60 ms) then re-merge
+  const clean = [];
+  for (const s of segs) {
+    if (s.end - s.start < 60 && clean.length) { clean[clean.length - 1].end = s.end; continue; }
+    const last = clean[clean.length - 1];
+    if (last && last.p === s.p) last.end = s.end; else clean.push({ ...s });
+  }
+  clean.forEach(s => s.d = (s.end - s.start) / 1000);
+  return clean;
+}
+const sec = x => (Math.round(x * 10) / 10) + ' s';
+function checkCycle(segs, cycle, names, minSegs, tol = 0.3, startIdx = 0) {
+  const nm = p => names[p] || ('outputs ' + p);
+  if (!segs.length) return 'Nothing happened on the outputs.';
+  for (let i = 0; i < segs.length; i++) {
+    const s = segs[i], e = cycle[(startIdx + i) % cycle.length], last = i === segs.length - 1;
+    if (s.p !== e.p) return i === 0 ? ('Expected ' + nm(e.p) + ' to start with, but saw ' + nm(s.p) + '.')
+      : ('After ' + nm(segs[i - 1].p) + ' expected ' + nm(e.p) + ', but saw ' + nm(s.p) + '.');
+    if (last) { if (s.d > e.d + tol) return nm(s.p) + ' stayed on for ' + sec(s.d) + ' and never changed — expected ' + sec(e.d) + '.'; }
+    else if (Math.abs(s.d - e.d) > tol) return nm(s.p) + ' lasted ' + sec(s.d) + ', expected ' + sec(e.d) + '.';
+  }
+  if (segs.length < minSegs) return 'The sequence stopped early.';
+  return null;
+}
+function countBoxes(prog, kind) { return prog.networks.filter(n => n.box && (!kind || BOX_KIND[n.box.type] === kind)).length; }
+function usesAddr(prog, a) {
+  return allEls(prog).some(e => e.op === a) || prog.networks.some(n => n.box && [n.box.r, n.box.ld, n.box.cd].includes(a));
+}
+
+
+if (typeof module !== 'undefined' && module.exports) Object.assign(global, { isWord, isValueOp, opType, hasInst, DT, SYS, BOX_KIND, parseTime, fmtTime, isBitAddr, isMember, validBit, PLC, allEls, problems, Harness, patAt, segments, sec, checkCycle, countBoxes, usesAddr });
+
+// ===== Board: garage door =====
+const GD = { TRAVEL: 6, WATCH: 9, AUTO: 10, SERVICE: 5 };
+class DoorPlant {
+  constructor() { this.pos = 0; this.jam = false; this.block = 0; this.t = 0; this.strain = 0; this.strainMax = 0; this.strainAt = ''; this.both = false; this.hit = false; this.stall = false; this.dir = 0; this.hand = {}; }
+  sensors() { return { 'I0.0': this.pos <= 0.002, 'I0.1': this.pos >= 0.998 }; }
+  feed(inp) { Object.assign(inp, this.sensors()); }
+  step(dt, q) {
+    this.t += dt;
+    const up = q('Q0.0'), dn = q('Q0.1');
+    this.both = up && dn;
+    let v = up && !dn ? 1 : dn && !up ? -1 : 0;
+    this.dir = v;
+    const atLim = (v > 0 && this.pos >= 0.998) || (v < 0 && this.pos <= 0.002);
+    this.strain = atLim ? this.strain + dt : 0;
+    if (this.strain > this.strainMax) { this.strainMax = this.strain; this.strainAt = v > 0 ? 'open' : 'closed'; }
+    this.stall = false; this.hit = false;
+    if (v && this.jam) { this.stall = true; v = 0; }
+    let np = this.pos + v * dt / GD.TRAVEL;
+    if (v < 0 && this.block > 0 && np < this.block) { np = Math.min(this.pos, this.block); this.hit = true; }
+    this.pos = Math.max(0, Math.min(1, np));
+  }
+}
+const BOARDS = {
+  garage: {
+    name: 'Garage Door Controller', wide: true,
+    inputs: [
+      { addr: 'I0.0', name: 'Closed Sensor' }, { addr: 'I0.1', name: 'Open Sensor' }, { addr: 'I0.2', name: 'Open Button' },
+      { addr: 'I0.3', name: 'Close Button' }, { addr: 'I0.4', name: 'Stop Button' }],
+    outputs: [
+      { addr: 'Q0.0', name: 'Motor Open (RL1)', col: 'green' }, { addr: 'Q0.1', name: 'Motor Close (RL2)', col: 'amber' },
+      { addr: 'Q0.3', name: 'Open LED', col: 'green' }, { addr: 'Q0.4', name: 'Ajar LED', col: 'amber' }, { addr: 'Q0.5', name: 'Closed LED', col: 'red' },
+      { addr: 'Q0.6', name: 'Closing LED', col: 'amber' }, { addr: 'Q0.7', name: 'Opening LED', col: 'green' }],
+    makePlant: () => new DoorPlant()
+  }
+};
+
+// ---------- test helpers ----------
+const press = (h, a, ms = 200) => h.press(a, ms);
+const Q = (h, a) => h.q(a);
+function until(h, f, ms) { let t = 0; while (!f() && t < ms) { h.run(50); t += 50; } return f(); }
+function neverBoth(trace) { for (const r of trace) if (r.q['Q0.0'] && r.q['Q0.1']) return 'Motor Open (Q0.0) and Motor Close (Q0.1) were on together at ' + sec(r.t / 1000) + '. Interlock them: each motor rung needs an NC contact of the other output.'; return null; }
+function strainErr(h) { return h.plant.strainMax > 0.3 ? 'The motor kept driving for ' + sec(h.plant.strainMax) + ' after the door reached the ' + h.plant.strainAt + ' sensor. Use the sensor to switch the motor off.' : null; }
+function follows(trace, led, mot, name) {
+  let run = 0;
+  for (const r of trace) { run = !!r.q[led] !== !!r.q[mot] ? run + 1 : 0; if (run > 3) return name + ' (' + led + ') should be on exactly while ' + mot + ' is on — at ' + sec(r.t / 1000) + ' it was ' + (r.q[led] ? 'on' : 'off') + '.'; }
+  return null;
+}
+function flashes(trace, led, mot, name) {
+  const segs = [];
+  for (const r of trace) {
+    if (!r.q[mot]) { if (r.q[led]) return name + ' (' + led + ') was on while the motor was stopped (' + sec(r.t / 1000) + ').'; continue; }
+  }
+  const win = trace.filter(r => r.q[mot]);
+  if (win.length < 250) return null;
+  let cur = null;
+  for (const r of win) { const v = !!r.q[led]; if (cur && cur.v === v && r.t - cur.end <= DT + 1) cur.end = r.t; else { cur = { v, start: r.t, end: r.t }; segs.push(cur); } }
+  const ons = segs.slice(1, -1).filter(s => s.v).map(s => (s.end - s.start + DT) / 1000);
+  if (ons.length < 2) return name + ' (' + led + ') should flash on and off while the door moves — it ' + (segs.some(s => s.v) ? 'stayed on' : 'stayed off') + '.';
+  const bad = ons.find(d => d < 0.35 || d > 0.7);
+  return bad ? name + ' flashed on for ' + sec(bad) + ' — aim for 0.5 s on, 0.5 s off.' : null;
+}
+function posLightTests(prog, board) {
+  const h = new Harness(prog, board); h.run(300);
+  const pat = () => ['Q0.3', 'Q0.4', 'Q0.5'].map(a => Q(h, a) ? 1 : 0).join('');
+  const c = pat(); h.plant.pos = 0.5; h.run(300); const m = pat(); h.plant.pos = 1; h.run(300); const o = pat();
+  const nm = p => ({ '100': 'only Open', '010': 'only Ajar', '001': 'only Closed', '000': 'none' }[p] || 'Open/Ajar/Closed = ' + p);
+  return [
+    { name: 'Door closed: Closed LED only', err: c === '001' ? null : 'With the door closed the LEDs showed ' + nm(c) + '.' },
+    { name: 'Door part-way: Ajar LED only', err: m === '010' ? null : 'With the door half open (neither sensor on) the LEDs showed ' + nm(m) + '.' },
+    { name: 'Door fully open: Open LED only', err: o === '100' ? null : 'With the door fully open the LEDs showed ' + nm(o) + '.' }];
+}
+function jogTests(prog, board) {
+  const r = [], h = new Harness(prog, board); h.run(300);
+  r.push({ name: 'Nothing runs at rest', err: !Q(h, 'Q0.0') && !Q(h, 'Q0.1') ? null : 'With no button pressed the motor should be off.' });
+  h.set('I0.2', true); h.run(2000); const on = Q(h, 'Q0.0'), p1 = h.plant.pos; h.set('I0.2', false); h.run(500); const p2 = h.plant.pos;
+  r.push({ name: 'Holding Open raises the door; letting go stops it', err: !on ? 'Holding the Open button did not switch on Motor Open (Q0.0).' : Math.abs(p2 - p1) > 0.03 || Q(h, 'Q0.0') ? 'The door kept moving after Open was released — this is jog (hold-to-run) control.' : null, trace: h.trace, watch: ['I0.2', 'I0.3', 'Q0.0', 'Q0.1', 'I0.1'] });
+  h.set('I0.2', true); h.run(6000); const atTop = h.plant.pos > 0.99, still = Q(h, 'Q0.0'); h.set('I0.2', false); h.run(200);
+  r.push({ name: 'Open stops at the Open Sensor', err: !atTop ? 'The door did not reach the top.' : still ? 'Holding Open at the top kept the motor running — use the Open Sensor (I0.1) to stop it.' : strainErr(h) });
+  h.set('I0.3', true); h.run(8000); const atBot = h.plant.pos < 0.01, st2 = Q(h, 'Q0.1'); h.set('I0.3', false); h.run(200);
+  r.push({ name: 'Close lowers the door and stops at the Closed Sensor', err: !atBot ? 'Holding Close did not bring the door down.' : st2 ? 'Holding Close at the bottom kept the motor running — use the Closed Sensor (I0.0).' : strainErr(h), trace: h.trace, watch: ['I0.3', 'Q0.1', 'I0.0'] });
+  h.set('I0.2', true); h.run(2000); h.set('I0.3', true); h.run(1000); h.set('I0.2', false); h.run(1000); h.set('I0.3', false); h.run(300);
+  r.push({ name: 'Motor Open and Motor Close are never on together', err: neverBoth(h.trace), trace: h.trace, watch: ['I0.2', 'I0.3', 'Q0.0', 'Q0.1'] });
+  r.push({ name: 'Opening LED shows the door opening', err: follows(h.trace, 'Q0.7', 'Q0.0', 'Opening LED') });
+  r.push({ name: 'Closing LED shows the door closing', err: follows(h.trace, 'Q0.6', 'Q0.1', 'Closing LED') });
+  return r;
+}
+function latchTests(prog, board, opt = {}) {
+  const r = [], W = ['I0.2', 'I0.3', 'I0.4', 'I0.0', 'I0.1', 'Q0.0', 'Q0.1'];
+  const h = new Harness(prog, board); h.run(300);
+  press(h, 'I0.2'); h.run(300); const lat = Q(h, 'Q0.0');
+  until(h, () => h.plant.pos > 0.99, 8000); h.run(400);
+  r.push({ name: 'One press of Open opens the door fully', err: !lat ? 'After a short press of Open the motor did not stay on — latch it (seal-in or Set).' : h.plant.pos < 0.99 ? 'The door did not reach the top.' : Q(h, 'Q0.0') ? 'Motor Open stayed on at the top — the Open Sensor must switch it off.' : strainErr(h), trace: h.trace, watch: W });
+  if (opt.auto) { h.run(GD.AUTO * 1000 + 8000); } else { press(h, 'I0.3'); until(h, () => h.plant.pos < 0.01, 8000); h.run(400); }
+  r.push({ name: opt.auto ? 'The door then closes (auto-close) and stops at the bottom' : 'One press of Close closes the door fully', err: h.plant.pos > 0.01 ? 'The door did not close fully.' : Q(h, 'Q0.1') ? 'Motor Close stayed on at the bottom — the Closed Sensor must switch it off.' : strainErr(h) });
+  const h2 = new Harness(prog, board); h2.run(300); press(h2, 'I0.2'); h2.run(2000); press(h2, 'I0.4'); h2.run(100); const p1 = h2.plant.pos; h2.run(1000);
+  const stopped = !Q(h2, 'Q0.0') && Math.abs(h2.plant.pos - p1) < 0.02;
+  press(h2, 'I0.3'); h2.run(300); const cl = Q(h2, 'Q0.1');
+  r.push({ name: 'Stop stops the door part-way; Close then brings it down', err: !stopped ? 'Pressing Stop did not stop the door.' : !cl ? 'After a stop, pressing Close did not start the door closing.' : null, trace: h2.trace, watch: W });
+  const h3 = new Harness(prog, board); h3.run(300); h3.set('I0.4', true); press(h3, 'I0.2'); h3.run(500); const s3 = Q(h3, 'Q0.0'); h3.set('I0.4', false); h3.run(300);
+  r.push({ name: 'Stop held: the door will not start', err: s3 || Q(h3, 'Q0.0') ? 'With Stop held down, Open still started the motor. Stop must win.' : null });
+  const h4 = new Harness(prog, board); h4.run(300); press(h4, 'I0.2'); h4.run(1500); press(h4, 'I0.3'); h4.run(1500); press(h4, 'I0.4'); h4.run(300);
+  h4.set('I0.2', true); h4.set('I0.3', true); h4.run(1000); h4.set('I0.2', false); h4.set('I0.3', false); h4.run(300);
+  r.push({ name: 'Motor Open and Motor Close are never on together', err: neverBoth([...h.trace, ...h2.trace, ...h4.trace]), trace: h4.trace, watch: W });
+  const all = [...h.trace, ...h2.trace];
+  if (opt.flash) {
+    r.push({ name: 'Opening LED flashes (0.5 s) while opening', err: flashes(h.trace, 'Q0.7', 'Q0.0', 'Opening LED'), trace: h.trace, watch: ['Q0.0', 'Q0.7'] });
+    r.push({ name: 'Closing LED flashes (0.5 s) while closing', err: flashes(h.trace, 'Q0.6', 'Q0.1', 'Closing LED'), trace: h.trace, watch: ['Q0.1', 'Q0.6'] });
+  } else {
+    r.push({ name: 'Opening LED shows the door opening', err: follows(all, 'Q0.7', 'Q0.0', 'Opening LED') });
+    r.push({ name: 'Closing LED shows the door closing', err: follows(all, 'Q0.6', 'Q0.1', 'Closing LED') });
+  }
+  return r;
+}
+function openFully(h) { press(h, 'I0.2'); until(h, () => h.plant.pos > 0.998, 8000); }
+function autoTests(prog, board) {
+  const r = [];
+  const h = new Harness(prog, board); h.run(300); openFully(h); const t0 = h.t;
+  until(h, () => Q(h, 'Q0.1'), 14000); const d = (h.t - t0) / 1000;
+  r.push({ name: 'Auto-close ' + GD.AUTO + ' s after the door is fully open', err: !Q(h, 'Q0.1') ? 'The door was left open for 14 s and did not close by itself.' : Math.abs(d - GD.AUTO) > 0.4 ? 'The door started closing ' + sec(d) + ' after it was fully open — expected ' + GD.AUTO + ' s.' : null, trace: h.trace, watch: ['I0.1', 'Q0.1'] });
+  const h2 = new Harness(prog, board); h2.run(300); openFully(h2); h2.run(6000); const t1 = h2.t; press(h2, 'I0.2');
+  until(h2, () => Q(h2, 'Q0.1'), 14000); const d2 = (h2.t - t1) / 1000;
+  r.push({ name: 'Pressing Open while open restarts the ' + GD.AUTO + ' s', err: !Q(h2, 'Q0.1') ? 'The door never auto-closed after Open was pressed again.' : Math.abs(d2 - GD.AUTO) > 0.5 ? 'After pressing Open at 6 s the door closed ' + sec(d2) + ' later — the time should restart (expected ' + GD.AUTO + ' s).' : null, trace: h2.trace, watch: ['I0.1', 'I0.2', 'Q0.1'] });
+  const h3 = new Harness(prog, board); h3.run(15000);
+  r.push({ name: 'A closed door stays closed', err: Q(h3, 'Q0.0') || h3.plant.pos > 0.01 ? 'The door moved by itself while closed.' : null });
+  return r;
+}
+function watchdogTests(prog, board) {
+  const r = [], W = ['I0.2', 'I0.4', 'Q0.0', 'Q0.4'];
+  const h = new Harness(prog, board); h.run(300); h.plant.jam = true; const t0 = h.t; press(h, 'I0.2');
+  until(h, () => !Q(h, 'Q0.0'), 14000); const d = (h.t - t0) / 1000;
+  r.push({ name: 'Jammed door: motor stops after ' + GD.WATCH + ' s', err: Q(h, 'Q0.0') ? 'With the door jammed the motor ran for 14 s and never stopped.' : d < 1 ? 'The motor did not start.' : Math.abs(d - GD.WATCH) > 0.4 ? 'The motor stopped ' + sec(d) + ' after Open was pressed — expected ' + GD.WATCH + ' s.' : null, trace: h.trace, watch: W });
+  const tf = h.t; h.run(3000);
+  r.push({ name: 'Fault: Ajar LED flashes', err: flashes(h.trace.filter(x => x.t > tf).map(x => ({ ...x, q: { ...x.q, M: true } })), 'Q0.4', 'M', 'Ajar LED') });
+  press(h, 'I0.2'); h.run(500); const o = Q(h, 'Q0.0'); press(h, 'I0.3'); h.run(500); const c = Q(h, 'Q0.1');
+  r.push({ name: 'Fault blocks Open and Close until Stop is pressed', err: o || c ? 'After the fault, ' + (o ? 'Open' : 'Close') + ' started the motor again — the fault must be reset with Stop first.' : null, trace: h.trace, watch: W });
+  h.plant.jam = false; press(h, 'I0.4'); h.run(300); press(h, 'I0.2'); h.run(300); const ok = Q(h, 'Q0.0'); until(h, () => h.plant.pos > 0.998, 8000);
+  r.push({ name: 'Stop resets the fault; the door then opens normally', err: !ok ? 'After pressing Stop, Open still did not start the motor.' : h.plant.pos < 0.99 ? 'The door did not open fully after the reset — does the watchdog trip on a normal run?' : null, trace: h.trace, watch: W });
+  return r;
+}
+function oneButtonTests(prog, board) {
+  const r = [], W = ['I0.2', 'Q0.0', 'Q0.1', 'I0.0', 'I0.1'];
+  const h = new Harness(prog, board); h.run(300);
+  const step = (name, want, ms = 300) => { press(h, 'I0.2'); h.run(ms); const g = Q(h, 'Q0.0') ? 'opening' : Q(h, 'Q0.1') ? 'closing' : 'stopped'; r.push({ name, err: g === want ? null : 'Expected the door to be ' + want + ' but it was ' + g + '.', trace: g === want ? undefined : h.trace, watch: W }); return g === want; };
+  if (step('Press 1 (door closed): opens', 'opening')) {
+    h.run(1700);
+    if (step('Press 2 (moving): stops', 'stopped')) {
+      if (step('Press 3 (stopped part-way after opening): closes', 'closing')) {
+        until(h, () => h.plant.pos < 0.002, 8000); h.run(300);
+        r.push({ name: 'Stops at the Closed Sensor', err: Q(h, 'Q0.1') ? 'Motor Close stayed on at the bottom.' : strainErr(h) });
+        if (step('Press 4 (closed): opens again', 'opening')) {
+          until(h, () => h.plant.pos > 0.998, 8000); h.run(300);
+          r.push({ name: 'Stops at the Open Sensor', err: Q(h, 'Q0.0') ? 'Motor Open stayed on at the top.' : strainErr(h) });
+          step('Press 5 (fully open): closes', 'closing');
+          h.run(1000); step('Press 6 (moving): stops', 'stopped'); step('Press 7 (stopped after closing): opens', 'opening');
+        }
+      }
+    }
+  }
+  h.run(500); press(h, 'I0.4'); h.run(300);
+  r.push({ name: 'Stop button still stops the door', err: Q(h, 'Q0.0') || Q(h, 'Q0.1') ? 'Pressing Stop did not stop the door.' : null });
+  r.push({ name: 'Motor Open and Motor Close are never on together', err: neverBoth(h.trace) });
+  return r;
+}
+function cycle(h) { press(h, 'I0.2'); until(h, () => h.plant.pos > 0.998, 8000); h.run(300); press(h, 'I0.3'); until(h, () => h.plant.pos < 0.002, 8000); h.run(300); }
+function closedFlashing(h, ms = 3000) { const t0 = h.t; h.run(ms); const segs = segments(h.trace, ['Q0.5'], t0); return segs.filter(s => s.p === '1').length >= 2; }
+function serviceTests(prog, board) {
+  const r = [], h = new Harness(prog, board); h.run(300);
+  for (let k = 0; k < GD.SERVICE - 1; k++) cycle(h);
+  const f4 = closedFlashing(h);
+  r.push({ name: (GD.SERVICE - 1) + ' cycles: Closed LED steady', err: f4 ? 'The Closed LED was already flashing after ' + (GD.SERVICE - 1) + ' cycles.' : !Q(h, 'Q0.5') ? 'The Closed LED should be on while the door is closed.' : null, trace: h.trace, watch: ['I0.1', 'Q0.5'] });
+  cycle(h); const f5 = closedFlashing(h);
+  r.push({ name: GD.SERVICE + 'th cycle: Closed LED flashes (service due)', err: f5 ? null : 'After ' + GD.SERVICE + ' full open/close cycles the Closed LED should flash.', trace: h.trace, watch: ['I0.1', 'I0.0', 'Q0.5'] });
+  press(h, 'I0.4', 1000); const f6 = closedFlashing(h);
+  r.push({ name: 'A short press of Stop does not reset it', err: f6 ? null : 'Pressing Stop for 1 s reset the service count — it should need 3 s.' });
+  press(h, 'I0.4', 3500); const f7 = closedFlashing(h);
+  r.push({ name: 'Holding Stop for 3 s resets the count', err: f7 ? 'After holding Stop for 3.5 s the Closed LED was still flashing.' : null, trace: h.trace, watch: ['I0.4', 'Q0.5'] });
+  cycle(h); const f8 = closedFlashing(h);
+  r.push({ name: 'After the reset, counting starts again from 0', err: f8 ? 'One cycle after the reset the service light was already flashing.' : null });
+  return r;
+}
+
+const B_LOGIC = ['NO', 'NC', '='];
+const B_LATCH = ['NO', 'NC', 'P', 'N', '=', 'S', 'R'];
+const B_TIME = [...B_LATCH, 'TON', 'TOF', 'TP'];
+const B_ALL = ['NO', 'NC', 'P', 'N', '=', 'S', 'R', 'CMP', 'TON', 'TOF', 'TP', 'TONR', 'CTU', 'CTD', 'CTUD'];
+const IO_SEQ = [['Inputs', 'I0.0 Closed · I0.1 Open · I0.2 Open btn · I0.3 Close btn · I0.4 Stop'], ['Outputs', 'Q0.0 Motor Open · Q0.1 Motor Close · Q0.3–Q0.7 LEDs']];
+const SCENARIOS = [
+  {
+    id: 'GD1', title: 'Jog control and interlock', board: 'garage', allow: B_LOGIC,
+    brief: `<p>Hold-to-run (jog) control. While the <b>Open</b> button (I0.2) is held, <b>Motor Open</b> (Q0.0) runs the door up. While <b>Close</b> (I0.3) is held, <b>Motor Close</b> (Q0.1) runs it down. Let go and the door stops.</p>
+<ul><li>The motor must stop when the door reaches the <b>Open Sensor</b> (I0.1) or the <b>Closed Sensor</b> (I0.0), even if the button is still held.</li>
+<li><b>Interlock</b>: Q0.0 and Q0.1 must never be on together. On the board the two relays would fight, and the motor would stop dead.</li>
+<li><b>Opening LED</b> (Q0.7) on while opening; <b>Closing LED</b> (Q0.6) on while closing.</li></ul>
+<p class="hint">Hint: hold both buttons at once in the simulator (tick <i>Latch buttons</i>). What should happen?</p>`,
+    seq: [['Open held', 'Q0.0 + Q0.7 until I0.1'], ['Close held', 'Q0.1 + Q0.6 until I0.0'], ['Released', 'stop'], ['Both', 'never Q0.0 and Q0.1 together']],
+    tests: jogTests
+  },
+  {
+    id: 'GD2', title: 'Door position lights', board: 'garage', allow: B_LOGIC,
+    brief: `<p>Add the three position lights to your GD1 program.</p>
+<ul><li><b>Open LED</b> (Q0.3) on when the door is fully open (Open Sensor on).</li>
+<li><b>Closed LED</b> (Q0.5) on when the door is fully closed (Closed Sensor on).</li>
+<li><b>Ajar LED</b> (Q0.4) on when the door is part-way: <i>neither</i> sensor is on.</li>
+<li>Only one of the three should ever be on. Keep the jog control and interlock from GD1.</li></ul>
+<p class="hint">The Ajar LED is a NOR of the two sensors. Write down its truth table first.</p>`,
+    seq: [['Closed', 'Closed LED'], ['Part-way', 'Ajar LED'], ['Fully open', 'Open LED']],
+    tests: (p, b) => [...posLightTests(p, b), ...jogTests(p, b)]
+  },
+  {
+    id: 'GD3', title: 'Push-button control', board: 'garage', allow: B_LATCH,
+    brief: `<p>A real door opener: one <b>press</b> of Open (I0.2) runs the door all the way up, and one press of Close (I0.3) runs it all the way down.</p>
+<ul><li>Latch each motor output (seal-in or Set/Reset). Unlatch it at the matching sensor.</li>
+<li><b>Stop</b> (I0.4) stops the door anywhere. While Stop is held, nothing may start.</li>
+<li>Keep the interlock: Q0.0 and Q0.1 are never on together. If the door is opening, a press of Close must not reverse it straight away.</li>
+<li>Keep the position lights and the Opening/Closing LEDs.</li></ul>
+<p class="hint">The Stop button on this board is a <b>normally open</b> push button, so I0.4 is ON while it is pressed. Compare this with the rig, where Stop is wired NC.</p>`,
+    seq: [['Press Open', 'latch Q0.0 until I0.1'], ['Press Close', 'latch Q0.1 until I0.0'], ['Press Stop', 'stop anywhere'], ['Always', 'interlock']],
+    tests: (p, b) => [...latchTests(p, b), ...posLightTests(p, b)]
+  },
+  {
+    id: 'GD4', title: 'Flashing movement lights', board: 'garage', allow: B_TIME,
+    brief: `<p>A moving door should warn people. Make the <b>Opening LED</b> and <b>Closing LED</b> <b>flash</b>, 0.5 s on and 0.5 s off, while the door moves.</p>
+<ul><li>Build a <b>flasher</b> from two TON timers that switch each other: the first times 0.5 s, then the second times 0.5 s and resets the first.</li>
+<li>The LEDs must be off when the door is stopped.</li>
+<li>Keep everything from GD3.</li></ul>
+<p class="hint">One flasher can drive both LEDs. You will reuse it in later tasks.</p>`,
+    seq: [['Moving', 'LED 0.5 s on / 0.5 s off'], ['Stopped', 'LEDs off']],
+    tests: (p, b) => [...latchTests(p, b, { flash: true }), ...posLightTests(p, b)]
+  },
+  {
+    id: 'GD5', title: 'Auto-close timer', board: 'garage', allow: B_TIME,
+    brief: `<p>Garage doors left open are a security risk. When the door has been <b>fully open for ${GD.AUTO} s</b>, it closes by itself.</p>
+<ul><li>Time from the Open Sensor (I0.1). The auto-close should start the closing motor just as the Close button does.</li>
+<li>A press of <b>Open</b> while the door is fully open restarts the ${GD.AUTO} s, for example to hold it open while unloading the car.</li>
+<li>Keep everything from GD4.</li></ul>
+<p class="hint">Put the timer's Q in parallel with the Close button in your closing rung.</p>`,
+    seq: [['Fully open', 'TON ' + GD.AUTO + ' s'], ['Time up', 'close'], ['Open pressed', 'restart time']],
+    tests: (p, b) => [...autoTests(p, b), ...latchTests(p, b, { flash: true, auto: true }).filter(t => !/Close closes/.test(t.name))]
+  },
+  {
+    id: 'GD6', title: 'Jam detection (watchdog)', board: 'garage', allow: B_TIME,
+    brief: `<p>A full open or close takes about ${GD.TRAVEL} s. If the motor runs for <b>${GD.WATCH} s</b> without reaching a sensor, the door is jammed or a sensor has failed.</p>
+<ul><li>Use a watchdog TON timing while either motor output is on. When it finishes, stop the motor and set a <b>fault</b> memory bit.</li>
+<li>While faulted, the <b>Ajar LED flashes</b> and Open/Close are ignored.</li>
+<li>Pressing <b>Stop</b> resets the fault.</li>
+<li>Keep everything from GD5. A normal open or close must <i>not</i> trip the watchdog.</li></ul>
+<p class="hint">Test it with <b>Jam the door</b> under the board, then free it and press Stop.</p>`,
+    seq: [['Motor on', 'watchdog TON ' + GD.WATCH + ' s'], ['Time up', 'motor off, fault set'], ['Fault', 'Ajar flashes'], ['Stop', 'reset fault']],
+    tests: (p, b) => [...watchdogTests(p, b), ...autoTests(p, b).slice(0, 1), ...latchTests(p, b, { flash: true, auto: true }).filter(t => !/Close closes/.test(t.name))]
+  },
+  {
+    id: 'GD7', title: 'One-button remote', board: 'garage', allow: [...B_LATCH, 'CMP', 'CTU'],
+    brief: `<p>A key-fob remote has one button. Use <b>only the Open button</b> (I0.2) as the remote. Each press moves on to the next state:</p>
+<ul><li>Door closed → <b>open</b>. While moving → <b>stop</b>. Stopped part-way → go the <b>opposite way</b> to the last movement. Fully open → <b>close</b>.</li>
+<li>The sensors still stop the motor at each end. Stop (I0.4) still stops it.</li>
+<li>Keep the interlock and the position lights.</li></ul>
+<p class="hint">You need a memory bit that remembers the last direction. Use a P contact so that one press makes one change. If two networks both react to the same press, the door can skip a state. Think about network order, as in TL1.</p>`,
+    seq: [['Closed', 'press → open'], ['Moving', 'press → stop'], ['Stopped', 'press → reverse'], ['Open', 'press → close']],
+    tests: (p, b) => [...oneButtonTests(p, b), ...posLightTests(p, b)]
+  },
+  {
+    id: 'GD8', title: 'Service counter', board: 'garage', allow: [...B_TIME, 'CMP', 'CTU', 'CTD', 'CTUD'],
+    brief: `<p>Door springs wear out. Count every time the door <b>fully opens</b>. After <b>${GD.SERVICE} openings</b>, a service is due (a small number so you can test it).</p>
+<ul><li>When a service is due, the <b>Closed LED flashes</b> while the door is closed, instead of staying on.</li>
+<li>The engineer resets the count by <b>holding Stop for 3 s</b>. A normal short press of Stop must not reset it.</li>
+<li>Start from your GD4 program (flasher, push-button control, lights).</li></ul>
+<p class="hint">Count on a rising edge of the Open Sensor. The CTU R pin takes one bit, so make a memory bit from the 3 s timer in a network above.</p>`,
+    seq: [['Door opens', 'CTU + 1'], ['CV ≥ ' + GD.SERVICE, 'Closed LED flashes'], ['Stop held 3 s', 'reset count']],
+    tests: (p, b) => [...serviceTests(p, b), ...posLightTests(p, b)]
+  },
+  {
+    id: 'GD9', title: 'Fault-finding', board: 'garage', fault: true, allow: [...B_TIME, 'CMP', 'CTU'],
+    brief: `<p>This GD6 program (push-button control, flashing LEDs, auto-close and jam detection) has a fault planted in it. Choose a fault, run the door, find the symptom, then find and fix the cause.</p>
+<ul><li>Record the symptom, the cause and your fix.</li><li>It passes when it meets the GD6 specification again.</li></ul>`,
+    seq: [['Fault A', 'motor'], ['Fault B', 'opening'], ['Fault C', 'jam detection'], ['Fault D', 'auto-close']],
+    tests: (p, b) => SCENARIOS[5].tests(p, b)
+  },
+  {
+    id: 'GD10', title: 'Free play', board: 'garage', allow: B_ALL, free: true,
+    brief: `<p>Every instruction is available. Try your own ideas on the garage door. There are no checks here.</p>
+<p class="small">Ideas: a "half-open" button that stops the door part-way for ventilation, a courtesy light time using an LED, or a pre-warning flash before the door moves.</p>`,
+    seq: IO_SEQ,
+    tests: () => []
+  }
+];
+
+// ===== Model answers =====
+const NO = op => ({ t: 'NO', op }), NCc = op => ({ t: 'NC', op }), P = op => ({ t: 'P', op });
+const G = (...brs) => ({ branches: brs });
+const S1 = el => G([el]);
+const net = (groups, coils, box = null, title = '') => ({ title, comment: '', groups, coils, box });
+const coil = (type, op) => ({ type, op });
+const TON = (i, pt) => ({ type: 'TON', inst: 'IEC_Timer_' + i + '_DB', pt, r: '' });
+const T = (i, m = 'Q') => 'IEC_Timer_' + i + '_DB.' + m;
+const FL = T(0);
+const posLights = () => [
+  net([S1(NO('I0.1'))], [coil('=', 'Q0.3')], null, 'Open LED'),
+  net([S1(NCc('I0.0')), S1(NCc('I0.1'))], [coil('=', 'Q0.4')], null, 'Ajar LED: neither sensor on'),
+  net([S1(NO('I0.0'))], [coil('=', 'Q0.5')], null, 'Closed LED')];
+const moveLights = flash => [
+  net([S1(NO('Q0.0'))].concat(flash ? [S1(NO(FL))] : []), [coil('=', 'Q0.7')], null, 'Opening LED' + (flash ? ' (flashing)' : '')),
+  net([S1(NO('Q0.1'))].concat(flash ? [S1(NO(FL))] : []), [coil('=', 'Q0.6')], null, 'Closing LED' + (flash ? ' (flashing)' : ''))];
+const flasher = () => [
+  net([S1(NCc(T(1)))], [], TON(0, 'T#500MS'), 'Flasher: off time (Q goes on after 0.5 s)'),
+  net([S1(NO(T(0)))], [], TON(1, 'T#500MS'), 'Flasher: on time, then resets the first timer')];
+function modelGD1() {
+  return { networks: [
+    net([S1(NO('I0.2')), S1(NCc('I0.3')), S1(NCc('I0.1')), S1(NCc('Q0.1'))], [coil('=', 'Q0.0')], null, 'Jog open: stop at Open Sensor, interlocked'),
+    net([S1(NO('I0.3')), S1(NCc('I0.2')), S1(NCc('I0.0')), S1(NCc('Q0.0'))], [coil('=', 'Q0.1')], null, 'Jog close: stop at Closed Sensor, interlocked'),
+    ...moveLights(false)], mtags: {} };
+}
+function modelGD2() { const m = modelGD1(); m.networks.push(...posLights()); return m; }
+function latchNets(o = {}) {
+  const f = o.fault ? [S1(NCc('M0.0'))] : [];
+  const closeBr = [[NO('I0.3')], [NO('Q0.1')]]; if (o.auto) closeBr.push([NO(T(2))]);
+  return [
+    net([G([NO('I0.2')], [NO('Q0.0')]), S1(NCc('I0.4')), S1(NCc('I0.1')), S1(NCc('Q0.1')), ...f], [coil('=', 'Q0.0')], null, 'Motor Open: press to start, seal-in, stop at Open Sensor'),
+    net([G(...closeBr), S1(NCc('I0.4')), S1(NCc('I0.0')), S1(NCc('Q0.0')), ...f], [coil('=', 'Q0.1')], null, 'Motor Close: press' + (o.auto ? ' or auto-close' : '') + ', seal-in, stop at Closed Sensor')];
+}
+function modelGD3() { return { networks: [...latchNets(), ...moveLights(false), ...posLights()], mtags: {} }; }
+function modelGD4() { return { networks: [...latchNets(), ...flasher(), ...moveLights(true), ...posLights()], mtags: {} }; }
+const autoNet = () => net([S1(NO('I0.1')), S1(NCc('Q0.0')), S1(NCc('I0.2'))], [], TON(2, 'T#' + GD.AUTO + 'S'), 'Auto-close: time fully open; Open press restarts');
+function modelGD5() { return { networks: [...latchNets({ auto: true }), ...flasher(), autoNet(), ...moveLights(true), ...posLights()], mtags: {} }; }
+function modelGD6() {
+  const pl = posLights();
+  pl[1] = net([G([NCc('I0.0'), NCc('I0.1'), NCc('M0.0')], [NO('M0.0'), NO(FL)])], [coil('=', 'Q0.4')], null, 'Ajar LED: part-way, or flashing on a fault');
+  return { networks: [...latchNets({ auto: true, fault: true }), ...flasher(), autoNet(),
+    net([G([NO('Q0.0')], [NO('Q0.1')])], [], TON(3, 'T#' + GD.WATCH + 'S'), 'Watchdog: motor running too long'),
+    net([S1(NO(T(3)))], [coil('S', 'M0.0')], null, 'Jam fault'),
+    net([S1(NO('I0.4'))], [coil('R', 'M0.0')], null, 'Stop resets the fault'),
+    ...moveLights(true), ...pl], mtags: { 'M0.0': 'Jam Fault' } };
+}
+function modelGD7() {
+  return { networks: [
+    net([S1(P('I0.2'))], [coil('=', 'M2.0')], null, 'One pulse per remote press'),
+    net([S1(NO('M2.0')), G([NO('M0.1')], [NO('M0.2')])], [coil('R', 'M0.1'), coil('R', 'M0.2'), coil('R', 'M2.0')], null, 'Moving → stop (and use up the pulse)'),
+    net([S1(NO('M2.0')), S1(NCc('M0.3'))], [coil('S', 'M0.1'), coil('S', 'M0.3'), coil('R', 'M2.0')], null, 'Stopped, last move was down → open'),
+    net([S1(NO('M2.0')), S1(NO('M0.3'))], [coil('S', 'M0.2'), coil('R', 'M0.3'), coil('R', 'M2.0')], null, 'Stopped, last move was up → close'),
+    net([S1(NO('I0.1')), S1(NCc('M0.2'))], [coil('R', 'M0.1'), coil('S', 'M0.3')], null, 'Fully open (not just starting down): stop, next move is down'),
+    net([S1(NO('I0.0')), S1(NCc('M0.1'))], [coil('R', 'M0.2'), coil('R', 'M0.3')], null, 'Closed (not just starting up): stop, next move is up'),
+    net([S1(NO('I0.4'))], [coil('R', 'M0.1'), coil('R', 'M0.2')], null, 'Stop button'),
+    net([S1(NO('M0.1')), S1(NCc('M0.2'))], [coil('=', 'Q0.0'), coil('=', 'Q0.7')], null, 'Motor Open + Opening LED'),
+    net([S1(NO('M0.2')), S1(NCc('M0.1'))], [coil('=', 'Q0.1'), coil('=', 'Q0.6')], null, 'Motor Close + Closing LED'),
+    ...posLights()], mtags: { 'M0.1': 'Going Up', 'M0.2': 'Going Down', 'M0.3': 'Last Was Up', 'M2.0': 'Remote Pulse' } };
+}
+function modelGD8() {
+  const pl = posLights();
+  pl[2] = net([G([NO('I0.0'), NCc('IEC_Counter_0_DB.QU')], [NO('I0.0'), NO('IEC_Counter_0_DB.QU'), NO(FL)])], [coil('=', 'Q0.5')], null, 'Closed LED: steady, or flashing when service due');
+  return { networks: [...latchNets(), ...flasher(),
+    net([S1(NO('I0.4'))], [], TON(2, 'T#3S'), 'Stop held for 3 s'),
+    net([S1(NO(T(2)))], [coil('=', 'M0.6')], null, 'Service reset'),
+    net([S1(P('I0.1'))], [], { type: 'CTU', inst: 'IEC_Counter_0_DB', pv: String(GD.SERVICE), r: 'M0.6', ld: '', cd: '' }, 'Count full openings'),
+    ...moveLights(true), ...pl], mtags: { 'M0.6': 'Service Reset' } };
+}
+const FAULTS = [
+  { name: 'Fault A', make() { const m = modelGD6(); m.networks[1].groups.splice(3, 1); return m; } },
+  { name: 'Fault B', make() { const m = modelGD6(); m.networks[0].groups[2].branches[0][0].op = 'I0.0'; return m; } },
+  { name: 'Fault C', make() { const m = modelGD6(); m.networks[5].box.pt = 'T#3S'; return m; } },
+  { name: 'Fault D', make() { const m = modelGD6(); m.networks[4].groups[0].branches[0][0].op = 'I0.0'; return m; } }];
+const MODELS = { GD1: modelGD1, GD2: modelGD2, GD3: modelGD3, GD4: modelGD4, GD5: modelGD5, GD6: modelGD6, GD7: modelGD7, GD8: modelGD8, GD9: modelGD6, GD10: () => ({ networks: [], mtags: {} }) };
+const PAGE_STARTERS = { GD10: () => ({ networks: [], mtags: {} }) };
+
+// ===== Views: red PCB with animated door, and a side-on garage =====
+const GDV = (() => {
+  let plant = null, layerP = null, layerG = null, setIn = null, car = { x: 30, target: 30, wait: 0 }, msg = '', msgT = 0, view = 'p', held = {};
+  const SILK = '#f6efe2', MONO = 'IBM Plex Mono,monospace';
+  const DOOR_LEN = 165, VERT = 160, ARC = Math.PI * 30 / 2, OPEN_D = VERT + ARC; // side view door path (px)
+  const CAR_OUT = 30, CAR_IN = 482, CAR_L = 120, CAR_TOP = 278;
+  function reset() { plant = new DoorPlant(); car = { x: CAR_OUT, target: CAR_OUT, wait: 0 }; msg = ''; msgT = 0; }
+  reset();
+  const say = t => { msg = t; msgT = 3; };
+  const T = (x, y, s, o = {}) => `<text x="${x}" y="${y}" font-size="${o.s || 10}" fill="${o.c || SILK}" text-anchor="${o.a || 'middle'}" font-family="${o.f || MONO}"${o.w ? ` font-weight="${o.w}"` : ''}${o.r ? ` transform="rotate(${o.r} ${x} ${y})"` : ''}>${s}</text>`;
+  function led(a, x, y, lab, col, below = true) {
+    const [on, off] = ledColors(col);
+    return `<circle data-led="${a}" cx="${x}" cy="${y}" r="10" fill="${off}" stroke="#2a0606" stroke-width="1.5" data-on="${on}" data-off="${off}"/><circle cx="${x - 3}" cy="${y - 3}" r="2.6" fill="#fff" opacity=".35"/>` +
+      (below ? T(x, y + 23, lab, { s: 9 }) + T(x, y - 14, '%' + a, { s: 8, c: '#f3c9c2' }) : T(x + 16, y + 3.5, lab, { s: 9, a: 'start' }) + T(x + 16, y - 9, '%' + a, { s: 8, c: '#f3c9c2', a: 'start' }));
+  }
+  function btn(a, x, y, lab, w = 34) {
+    return `<g data-in="${a}" tabindex="0" role="button" aria-label="${lab} button, input ${a}" style="cursor:pointer"><rect class="ring" x="${x - w / 2 - 4}" y="${y - w / 2 - 4}" width="${w + 8}" height="${w + 8}" rx="7" fill="none" stroke="#ffb000" stroke-width="3" opacity="0"/><rect x="${x - w / 2}" y="${y - w / 2}" width="${w}" height="${w}" rx="4" fill="#5a0d0b"/><rect class="top" data-y="${y - w / 2 + 2}" x="${x - w / 2 + 3}" y="${y - w / 2 + 2}" width="${w - 6}" height="${w - 7}" rx="3" fill="#e0322c"/></g>` + T(x, y - w / 2 - 7, lab, { s: 9 });
+  }
+  function term(x, y, ids, lab) {
+    return `<rect x="${x}" y="${y}" width="34" height="${ids.length * 15 + 6}" rx="3" fill="#1f7a3a" stroke="#0d3d1b"/>` + ids.map((id, i) => `<circle cx="${x + 17}" cy="${y + 11 + i * 15}" r="5" fill="#9aa5a0" stroke="#4b5652"/><circle data-term="${id}" cx="${x + 17}" cy="${y + 11 + i * 15}" r="2" fill="#4b5652"/>` + T(x + 40, y + 14.5 + i * 15, id.replace('.', '.'), { s: 9.5, a: 'start' })).join('') + T(x - 7, y + ids.length * 7.5 + 3, lab, { s: 8, r: -90 });
+  }
+  function pcbSVG() {
+    const I8 = [0, 1, 2, 3, 4, 5, 6, 7].map(i => 'I0.' + i), Q8 = [0, 1, 2, 3, 4, 5, 6, 7].map(i => 'Q0.' + i);
+    const res = (x, y, l) => `<path d="M${x - 14} ${y}H${x + 22}" stroke="#bfbfbf" stroke-width="1"/><rect x="${x - 6}" y="${y - 3}" width="16" height="6" rx="2" fill="#d6b98c"/><path d="M${x - 2} ${y - 3}v6M${x + 2} ${y - 3}v6M${x + 6} ${y - 3}v6" stroke="#7a3b1b" stroke-width="1.2"/>` + '';
+    const reg = (x, y, l) => `<rect x="${x}" y="${y}" width="30" height="8" fill="#cfd3d6"/><rect x="${x + 2}" y="${y + 8}" width="26" height="16" fill="#2b2b2b"/>${[0, 1, 2].map(i => `<rect x="${x + 6 + i * 8}" y="${y + 24}" width="3" height="5" fill="#b8b8b8"/>`).join('')}` + T(x + 15, y + 40, l, { s: 7 });
+    const pwr = (x, y, l) => `<circle cx="${x}" cy="${y}" r="7" fill="#2bd96b" stroke="#0e3b1d" filter="url(#gglow)"/>` + T(x, y + 18, l, { s: 7.5 });
+    const conn = (x, y, n, lab, id) => `<rect x="${x}" y="${y}" width="${n * 14 + 6}" height="22" rx="2" fill="#24a35a" stroke="#0f4f2a"/>${Array.from({ length: n }, (_, i) => `<circle cx="${x + 10 + i * 14}" cy="${y + 11}" r="4" fill="#8f9a95"/>`).join('')}` + T(x + (n * 14 + 6) / 2, y + 33, lab, { s: 8 }) + (id ? `<circle data-sen="${id}" cx="${x + n * 14 + 14}" cy="${y + 11}" r="4.5" fill="#3a0d0b" stroke="#200"/>` : '');
+    return `<svg viewBox="0 0 520 470" role="img" aria-label="Garage Door Controller board with animated door">
+<defs><filter id="gglow" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="3.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+<linearGradient id="redpcb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b8231f"/><stop offset="1" stop-color="#7e1311"/></linearGradient>
+<clipPath id="doorClip"><rect x="232" y="268" width="136" height="112"/></clipPath></defs>
+<rect x="2" y="2" width="516" height="466" rx="8" fill="url(#redpcb)" stroke="#4d0907" stroke-width="2"/>
+<path d="M60 40C110 20 180 30 230 60M400 30C440 60 470 140 470 220M90 430C200 455 330 450 450 425M60 200C90 240 130 250 180 245" stroke="#9c1b18" stroke-width="5" fill="none" opacity=".7"/>
+${[[18, 18], [502, 18], [18, 452], [502, 452]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="9" fill="#d9d4cf" stroke="#8a7f78"/><circle cx="${x}" cy="${y}" r="4.5" fill="#6a605a"/>`).join('')}
+<circle cx="22" cy="56" r="7" fill="#aaa" stroke="#555"/><circle cx="42" cy="52" r="7" fill="#aaa" stroke="#555"/><circle cx="34" cy="68" r="6" fill="#aaa" stroke="#555"/>${T(58, 64, 'POWER IN', { s: 7, r: -90 })}
+<rect x="80" y="48" width="70" height="20" rx="2" fill="#e0322c" stroke="#5a0d0b"/>${T(115, 62, 'F1 · 1A', { s: 9, c: '#fff' })}
+${conn(212, 14, 3, 'CLOSED SENSOR', 'I0.0')}${conn(282, 14, 3, 'OPEN SENSOR', 'I0.1')}${conn(358, 14, 2, 'MOTOR', '')}
+<g id="gMotor" transform="translate(425 25)"><circle r="15" fill="#6b7280" stroke="#1f2937" stroke-width="1.5"/><circle r="10" fill="#9ca3af"/><g id="gRotor"><path d="M0 -9V9M-9 0H9" stroke="#1f2937" stroke-width="2.5"/></g></g>
+<text id="gMotorTxt" x="450" y="29" font-size="9" fill="${SILK}" font-family="${MONO}">OFF</text>
+${reg(220, 74, 'U1 7812')}${res(268, 92, 'R9')}${pwr(298, 90, '12V')}${reg(320, 74, 'U2 7805')}${res(368, 92, 'R10')}${pwr(398, 90, '5V')}${reg(420, 74, 'U3 LM317')}${pwr(478, 90, '3V')}
+${term(28, 96, I8, 'INPUTS')}${term(28, 232, Q8, 'OUTPUTS')}
+<rect x="28" y="368" width="34" height="34" rx="3" fill="#1f7a3a" stroke="#0d3d1b"/><circle cx="45" cy="378" r="5" fill="#9aa5a0"/><circle cx="45" cy="393" r="5" fill="#9aa5a0"/>${T(68, 381, '+24V', { s: 8, a: 'start' })}${T(68, 396, 'GND · TO PLC', { s: 8, a: 'start' })}
+${['RL1', 'RL2'].map((l, i) => `<rect data-relay="Q0.${i}" x="104" y="${112 + i * 66}" width="62" height="56" rx="3" fill="#141414" stroke="#000" stroke-width="2"/>` + T(135, 144 + i * 66, l, { s: 10, c: '#bbb' }) + `<text data-relt="Q0.${i}" x="135" y="${157 + i * 66}" font-size="8" fill="#777" text-anchor="middle" font-family="${MONO}">%Q0.${i}</text>`).join('')}
+${[['R5', 300], ['R6', 315], ['R8', 330], ['R7', 345], ['R2', 360]].map(([l, y]) => res(112, y - 12, l)).join('')}
+${btn('I0.2', 186, 290, 'OPEN')}${btn('I0.3', 186, 346, 'CLOSE')}${btn('I0.4', 186, 402, 'STOP')}
+${T(186, 425, '%I0.2 · I0.3 · I0.4', { s: 7.5, c: '#f3c9c2' })}
+<path d="M265 150c8-22 24-34 40-38M272 160c8-20 22-30 36-32M280 168c6-14 16-22 28-23" stroke="${SILK}" stroke-width="3" fill="none" stroke-linecap="round"/>
+${T(345, 150, 'Coleg y', { s: 16, f: 'IBM Plex Sans,sans-serif', a: 'start', c: SILK })}${T(305, 178, 'Cymoedd', { s: 26, f: 'IBM Plex Sans,sans-serif', a: 'start', c: SILK })}
+${T(345, 200, 'Garage Door Controller', { s: 11 })}
+<path d="M232 220H368L425 254H200Z" fill="none" stroke="${SILK}" stroke-width="1.4"/>
+<rect x="215" y="254" width="194" height="146" fill="none" stroke="${SILK}" stroke-width="1.4"/>
+<g id="gDoorP" clip-path="url(#doorClip)"></g>
+<rect x="232" y="268" width="136" height="112" fill="none" stroke="${SILK}" stroke-width="1.4"/>
+<path d="M492 300v-22m-5 6l5-6 5 6M492 330v22m-5-6l5 6 5-6" stroke="${SILK}" stroke-width="1.3" fill="none"/>
+${led('Q0.7', 462, 292, 'OPENING', 'green')}${led('Q0.6', 462, 344, 'CLOSING', 'amber')}
+${led('Q0.3', 250, 428, 'OPEN_LED', 'green')}${led('Q0.4', 312, 428, 'AJAR_LED', 'amber')}${led('Q0.5', 374, 428, 'CLOSED_LED', 'red')}
+</svg>`;
+  }
+  function garageSVG() {
+    const bricks = []; for (let r = 0, y = 118; y < 170; y += 8, r++) { bricks.push(`<path d="M246 ${y}H266" stroke="#e7d3c4" stroke-width="1"/>`); for (let x = 246 + (r % 2) * 7; x < 266; x += 14) bricks.push(`<path d="M${x} ${y}v8" stroke="#e7d3c4" stroke-width="1"/>`); }
+    return `<svg viewBox="0 0 640 400" role="img" aria-label="Side view of the garage with the door, car and sensors">
+<defs><linearGradient id="gsky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#bfe3f6"/><stop offset="1" stop-color="#e8f5fb"/></linearGradient>
+<filter id="gglow2" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
+<rect width="640" height="400" fill="url(#gsky)"/>
+<rect y="330" width="640" height="70" fill="#7cb342"/><rect y="330" width="270" height="12" fill="#8d8f93"/><rect x="255" y="330" width="385" height="12" fill="#a6a8ab"/>
+<path d="M238 112L440 40L642 112Z" fill="#5b3a2e"/><rect x="246" y="108" width="392" height="10" fill="#4a2e24"/>
+<rect x="262" y="118" width="364" height="212" fill="#d6d3cd"/><rect x="262" y="300" width="364" height="30" fill="#c9c5be"/>
+<rect x="246" y="116" width="20" height="54" fill="#b25a3e"/>${bricks.join('')}
+<rect x="624" y="116" width="14" height="214" fill="#b25a3e"/>
+<rect x="246" y="170" width="20" height="6" fill="#777"/>
+<path d="M276 330V170A30 30 0 0 1 306 140H490" fill="none" stroke="#6b7280" stroke-width="3"/>
+<rect x="530" y="126" width="62" height="24" rx="3" fill="#374151"/><circle cx="561" cy="138" r="8" fill="#6b7280"/><g id="gRotor2" transform="translate(561 138)"><path d="M0 -6V6M-6 0H6" stroke="#111" stroke-width="2"/></g>
+${T(561, 166, 'MOTOR', { s: 9, c: '#374151' })}<text id="gMotorTxt2" x="561" y="180" font-size="10" fill="#374151" text-anchor="middle" font-family="${MONO}">OFF</text>
+<rect x="282" y="312" width="16" height="12" rx="2" fill="#1f2937"/><circle data-sen="I0.0" cx="290" cy="318" r="3.5" fill="#3a0d0b"/>${T(300, 304, 'Closed Sensor %I0.0', { s: 9, c: '#1f2937', a: 'start' })}
+<rect x="476" y="122" width="14" height="14" rx="2" fill="#1f2937"/><circle data-sen="I0.1" cx="483" cy="129" r="3.5" fill="#3a0d0b"/>${T(494, 158, 'Open Sensor %I0.1', { s: 9, c: '#1f2937', a: 'end' })}
+<g id="gCar"></g><g id="gDoorG"></g>
+<rect x="14" y="14" width="214" height="150" rx="10" fill="#1f2937" stroke="#111827"/>${T(121, 34, 'Wall control', { s: 11, c: '#e5e7eb', f: 'IBM Plex Sans,sans-serif', w: 600 })}
+${btn('I0.2', 50, 70, 'OPEN', 30)}${btn('I0.3', 121, 70, 'CLOSE', 30)}${btn('I0.4', 192, 70, 'STOP', 30)}
+${led('Q0.3', 40, 128, 'OPEN', 'green')}${led('Q0.4', 80, 128, 'AJAR', 'amber')}${led('Q0.5', 120, 128, 'CLOSED', 'red')}${led('Q0.7', 162, 128, 'OPENING', 'green')}${led('Q0.6', 202, 128, 'CLOSING', 'amber')}
+</svg>`;
+  }
+  function pathPt(s) {
+    if (s <= VERT) return [276, 330 - s];
+    if (s <= OPEN_D) { const a = (s - VERT) / 30; return [306 - 30 * Math.cos(a), 170 - 30 * Math.sin(a)]; }
+    return [306 + (s - OPEN_D), 140];
+  }
+  function carSVG(x) {
+    return `<g transform="translate(${x.toFixed(1)} 0)"><path d="M4 318L8 300Q12 296 24 294L40 280Q48 274 62 274H86Q96 274 104 284L112 294Q120 296 120 304V318Z" fill="#2563eb" stroke="#0f172a" stroke-width="1.5"/>
+<path d="M44 282Q50 278 60 278H70V294H34ZM74 278H86Q93 278 99 286L104 294H74Z" fill="#bfdbfe" stroke="#0f172a"/><circle cx="30" cy="320" r="11" fill="#111827"/><circle cx="30" cy="320" r="5" fill="#9ca3af"/><circle cx="96" cy="320" r="11" fill="#111827"/><circle cx="96" cy="320" r="5" fill="#9ca3af"/><rect x="116" y="300" width="5" height="5" rx="1" fill="#fde047"/><rect x="2" y="302" width="4" height="5" fill="#ef4444"/></g>`;
+  }
+  let rot = 0;
+  function draw(q) {
+    if (!plant) return;
+    const pos = plant.pos, dir = plant.dir;
+    const card = layerP && layerP.ownerSVGElement && layerP.ownerSVGElement.parentNode.parentNode;
+    // PCB door
+    if (layerP) {
+      const hgt = (1 - pos) * 112;
+      let d = `<rect x="232" y="268" width="136" height="112" fill="#3b0b0a"/>`;
+      d += `<path d="M252 372L258 360Q262 356 272 355L282 346Q288 342 298 342H318Q326 342 331 349L337 355Q346 357 346 364V372Z" fill="#64748b"/><circle cx="270" cy="372" r="6" fill="#1e293b"/><circle cx="328" cy="372" r="6" fill="#1e293b"/>`;
+      if (hgt > 0.5) {
+        d += `<rect x="232" y="268" width="136" height="${hgt.toFixed(1)}" fill="#f3e9d8"/>`;
+        for (let y = 268 + hgt - 14; y > 268 - 14; y -= 14) d += `<path d="M232 ${y.toFixed(1)}H368" stroke="#bfae93" stroke-width="1"/>`;
+        d += `<rect x="232" y="${(266 + hgt).toFixed(1)}" width="136" height="3" fill="#7a6a55"/><rect x="292" y="${(258 + hgt).toFixed(1)}" width="16" height="4" rx="2" fill="#6b5b48"/>`;
+      }
+      layerP.innerHTML = d;
+    }
+    // side view
+    if (layerG) {
+      const d0 = pos * OPEN_D; let s = '';
+      for (let k = 0; k < 5; k++) {
+        const a = pathPt(d0 + k * DOOR_LEN / 5 + 1), b = pathPt(d0 + (k + 1) * DOOR_LEN / 5 - 1);
+        const L = `M${a[0].toFixed(1)} ${a[1].toFixed(1)}L${b[0].toFixed(1)} ${b[1].toFixed(1)}`;
+        s += `<path d="${L}" stroke="#334155" stroke-width="11" stroke-linecap="butt"/><path d="${L}" stroke="#f8fafc" stroke-width="7" stroke-linecap="butt"/><path d="${L}" stroke="#cbd5e1" stroke-width="2"/>`;
+      }
+      const top = pathPt(d0 + DOOR_LEN);
+      s += `<path d="M530 146L${top[0].toFixed(1)} ${top[1].toFixed(1)}" stroke="#4b5563" stroke-width="2.5"/>`;
+      if (plant.jam) s += `<g transform="translate(276 ${(330 - Math.min(d0, VERT) - 8).toFixed(1)})"><circle r="11" fill="#dc2626"/><path d="M-5-5L5 5M5-5L-5 5" stroke="#fff" stroke-width="2.5"/></g>`;
+      layerG.innerHTML = s;
+      $('gCar').innerHTML = carSVG(car.x);
+    }
+    rot = (rot + dir * 14) % 360;
+    const mt = dir > 0 ? '▲ OPEN' : dir < 0 ? '▼ CLOSE' : plant.both ? 'BOTH!' : 'OFF';
+    ['gRotor', 'gRotor2'].forEach((id, i) => { const g = $(id); if (g) g.setAttribute('transform', (i ? 'translate(561 138) ' : '') + `rotate(${rot})`); });
+    ['gMotorTxt', 'gMotorTxt2'].forEach(id => { const t = $(id); if (t) { t.textContent = mt; t.setAttribute('fill', plant.both ? '#fde047' : id === 'gMotorTxt' ? SILK : '#374151'); } });
+    const sen = plant.sensors();
+    document.querySelectorAll('[data-sen]').forEach(c => c.setAttribute('fill', sen[c.dataset.sen] ? '#2bd96b' : '#3a0d0b'));
+    // warnings
+    let w = msg;
+    if (plant.both) w = 'Q0.0 and Q0.1 are both on! Both relays are pulled in, so the motor has no direction.';
+    else if (plant.hit) w = 'The door has come down on the car!';
+    else if (plant.stall) w = 'Door jammed: the motor is running but the door cannot move.';
+    else if (plant.strain > 0.3) w = 'The motor is still driving against the ' + (dir > 0 ? 'open' : 'closed') + ' end. Use the sensor to stop it.';
+    const wb = $('gWarn'); if (wb) { wb.textContent = w; wb.hidden = !w; }
+  }
+  function tick(dt, q, inputs, running) {
+    if (!plant) return;
+    dt = Math.min(dt, 0.25);
+    if (!running) { plant.feed(inputs); plant.step(dt, () => false); }
+    // car
+    const zone = x => x + CAR_L > 262 && x < 290;
+    if (car.x !== car.target) {
+      const dirc = Math.sign(car.target - car.x), nx = car.x + dirc * 110 * dt;
+      const need = 52 / OPEN_D;
+      if (!zone(car.x) && zone(nx) && plant.pos < need + 0.02) { car.wait += dt; if (car.wait > 0.5) say('The car is waiting for the door to open.'); }
+      else { car.wait = 0; car.x = dirc > 0 ? Math.min(car.target, nx) : Math.max(car.target, nx); }
+    }
+    plant.block = zone(car.x) ? 52 / OPEN_D : 0;
+    if (msgT > 0) { msgT -= dt; if (msgT <= 0) msg = ''; }
+    draw(q);
+    if (typeof inputs === 'object') document.querySelectorAll('[data-term^="I"]').forEach(c => c.setAttribute('fill', inputs[c.dataset.term] ? '#2bd96b' : '#4b5652'));
+  }
+  function update(q) {
+    document.querySelectorAll('[data-led]').forEach(c => { const on = q(c.dataset.led); c.setAttribute('fill', on ? c.dataset.on : c.dataset.off); c.setAttribute('filter', on ? 'url(#gglow)' : ''); });
+    document.querySelectorAll('[data-term^="Q"]').forEach(c => c.setAttribute('fill', q(c.dataset.term) ? '#2bd96b' : '#4b5652'));
+    document.querySelectorAll('[data-relay]').forEach(r => { const on = q(r.dataset.relay); r.setAttribute('stroke', on ? '#ffb000' : '#000'); });
+    document.querySelectorAll('[data-relt]').forEach(t => { const on = q(t.dataset.relt); t.textContent = on ? 'ON' : '%' + t.dataset.relt; t.setAttribute('fill', on ? '#ffb000' : '#777'); });
+  }
+  function render(card, board, si, actions = {}) {
+    setIn = si; held = {};
+    const keepPos = plant ? plant.pos : 0; reset(); plant.pos = keepPos;
+    card.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px"><h2 style="margin:0">${esc(board.name)}</h2>
+<div class="seg" role="group" aria-label="View" style="min-width:210px"><button type="button" data-gview="p" aria-pressed="${view === 'p'}">PCB board</button><button type="button" data-gview="g" aria-pressed="${view === 'g'}">Garage</button></div></div>
+<div id="gWrapP"${view === 'p' ? '' : ' hidden'}>${pcbSVG()}</div><div id="gWrapG"${view === 'g' ? '' : ' hidden'}>${garageSVG()}</div>
+<div id="gWarn" role="status" hidden style="margin-top:8px;padding:8px 12px;border-radius:8px;background:#111827;color:#fde68a;font-size:14px"></div>
+<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px">
+<button class="btn" id="gCarBtn" type="button">Drive car in</button>
+<button class="btn" id="gJamBtn" type="button" aria-pressed="false">Jam the door</button>
+<button class="btn" id="gReset" type="button">Close door &amp; restart PLC</button>
+<label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="gLatch"> Latch buttons: click once to hold, again to release</label></div>
+<p class="small" style="margin:8px 0 0">The door takes about ${GD.TRAVEL} s to open or close. The two sensors switch on by themselves at each end. Press and hold the red buttons, or tick <i>Latch buttons</i> to hold two at once. In the Garage view the car will only drive through once the door is high enough.</p>`;
+    layerP = $('gDoorP'); layerG = $('gDoorG');
+    card.querySelectorAll('[data-gview]').forEach(b => b.onclick = () => {
+      view = b.dataset.gview; $('gWrapP').hidden = view !== 'p'; $('gWrapG').hidden = view !== 'g';
+      card.querySelectorAll('[data-gview]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+    });
+    const show = a => card.querySelectorAll(`[data-in="${a}"]`).forEach(g => {
+      const top = g.querySelector('.top'), y0 = +top.dataset.y;
+      top.setAttribute('fill', held[a] ? '#ff6b5f' : '#e0322c'); top.setAttribute('y', held[a] ? y0 + 2 : y0);
+      g.querySelector('.ring').setAttribute('opacity', held[a] && $('gLatch').checked ? '1' : '0');
+    });
+    const put = (a, v) => { held[a] = v; setIn(a, v); show(a); };
+    card.querySelectorAll('[data-in]').forEach(g => {
+      const a = g.dataset.in;
+      const down = () => { if ($('gLatch').checked) put(a, !held[a]); else put(a, true); };
+      const up = () => { if (!$('gLatch').checked) put(a, false); };
+      g.addEventListener('pointerdown', e => { e.preventDefault(); try { g.setPointerCapture(e.pointerId); } catch (x) { } down(); });
+      ['pointerup', 'pointercancel'].forEach(ev => g.addEventListener(ev, up));
+      g.addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); down(); } });
+      g.addEventListener('keyup', e => { if (e.key === ' ' || e.key === 'Enter') up(); });
+    });
+    $('gLatch').onchange = () => { if (!$('gLatch').checked) for (const a in held) if (held[a]) put(a, false); };
+    const carLab = () => $('gCarBtn').textContent = car.target === CAR_IN ? 'Drive car out' : 'Drive car in';
+    $('gCarBtn').onclick = () => { car.target = car.target === CAR_IN ? CAR_OUT : CAR_IN; car.wait = 0; carLab(); if (view !== 'g') say('The car is in the Garage view.'); };
+    $('gJamBtn').onclick = () => { plant.jam = !plant.jam; $('gJamBtn').setAttribute('aria-pressed', String(plant.jam)); $('gJamBtn').textContent = plant.jam ? 'Free the door' : 'Jam the door'; };
+    $('gReset').onclick = () => { const j = plant.jam; reset(); plant.jam = j; carLab(); if (actions.restart) actions.restart(); draw(() => false); };
+    draw(() => false);
+  }
+  return { render, update, tick, reset: () => { const p = plant ? plant.pos : 0, j = plant ? plant.jam : false, c = { ...car }; reset(); plant.pos = p; plant.jam = j; car = c; }, get plant() { return plant; } };
+})();
+const BOARD_VIEWS = { garage: GDV };
+
+{
+const store = {
+  get(k) { try { return JSON.parse(localStorage.getItem('plcgym-cyc.' + k)); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem('plcgym-cyc.' + k, JSON.stringify(v)); } catch (e) { } }
+};
+const TUTOR = location.hash === '#tutor';
+const CONTACTS = ['NO', 'NC', 'P', 'N', 'CMP'], COILS = ['=', 'S', 'R'], BOXES = ['TON', 'TOF', 'TP', 'TONR', 'CTU', 'CTD', 'CTUD', 'NORM_X', 'SCALE_X'];
+const CNAME = { NO: '–| |–  Normally open', NC: '–|/|–  Normally closed', P: '–|P|–  Positive edge', N: '–|N|–  Negative edge', CMP: 'Comparator' };
+const CSHORT = { NO: '| |', NC: '|/|', P: '|P|', N: '|N|', CMP: 'CMP' };
+
+let scen, board, prog, plc = null, running = false, speed = 1, undoStack = [], sel = null;
+const inputs = {};
+let passed = store.get('passed') || {};
+
+function starter(id) {
+  if (typeof PAGE_STARTERS !== 'undefined' && PAGE_STARTERS[id]) return PAGE_STARTERS[id]();
+  if (id === 'TL1') return { networks: [{ title: 'Start in Red', comment: '', groups: [{ branches: [[{ t: 'NO', op: 'M1.0' }]] }], coils: [{ type: 'S', op: 'M0.0' }], box: null }], mtags: { 'M0.0': 'State Red' } };
+  if (scen && scen.fault) return FAULTS[0].make();
+  return { networks: [], mtags: {} };
+}
+function save() { store.set('prog.' + scen.id, prog); }
+function pushUndo() { undoStack.push(JSON.stringify(prog)); if (undoStack.length > 60) undoStack.shift(); }
+function mutate(fn) { pushUndo(); fn(); save(); renderNets(); renderTags(); }
+function setProg(p) { pushUndo(); prog = p; prog.mtags = prog.mtags || {}; save(); restartIfRunning(); renderNets(); renderTags(); }
+function restartIfRunning() { if (running) plc = new PLC(prog); }
+
+// ---------- operands ----------
+function tagOf(op) {
+  if (!op) return '';
+  const io = board.inputs.concat(board.outputs, board.analog || []).find(x => x.addr === op);
+  if (io) return io.name;
+  if (SYS[op]) return SYS[op];
+  return (prog.mtags || {})[op] || '';
+}
+function opLines(op) {
+  if (!op) return ['<??.?>', ''];
+  if (isMember(op)) { const [n, m] = op.split('.'); return ['"' + n + '"', '.' + m]; }
+  const t = tagOf(op); return ['%' + op, t ? '"' + t + '"' : ''];
+}
+function shortOp(op) { if (!op) return '—'; if (isMember(op)) return op.replace('IEC_Timer_', 'T').replace('IEC_Counter_', 'C').replace('_DB', ''); return '%' + op + (tagOf(op) ? ' ' + tagOf(op) : ''); }
+function instList() { return prog.networks.filter(n => hasInst(n.box)).map(n => n.box); }
+function mList() { const r = []; for (const b of [0, 2, 3, 10]) for (let i = 0; i < 8; i++) r.push('M' + b + '.' + i); return r; }
+const MDS = ['MD10', 'MD14', 'MD18', 'MD22'];
+function valueOptions(cur, withInst) {
+  const o = [];
+  if (withInst) instList().forEach(b => o.push([b.inst + '.' + (BOX_KIND[b.type] === 'T' ? 'ET' : 'CV'), '"' + b.inst + '".' + (BOX_KIND[b.type] === 'T' ? 'ET' : 'CV')]));
+  (board.analog || []).forEach(a => o.push([a.addr, '%' + a.addr + '  ' + a.name + ' (Int)']));
+  if ((board.analog || []).length || scen.allow.includes('NORM_X')) MDS.forEach(m => o.push([m, '%' + m + (prog.mtags[m] ? '  ' + prog.mtags[m] : '') + ' (Real)']));
+  return (cur ? '' : '<option value="" selected disabled>Choose…</option>') + o.map(([v, t]) => `<option value="${v}"${v === cur ? ' selected' : ''}>${esc(t)}</option>`).join('');
+}
+function bitOptions(cur, mode) { // mode: contact | coil | pin
+  const grp = (label, items) => items.length ? `<optgroup label="${label}">${items.map(([v, t]) => `<option value="${v}"${v === cur ? ' selected' : ''}>${esc(t)}</option>`).join('')}</optgroup>` : '';
+  let h = mode === 'pin' ? `<option value=""${!cur ? ' selected' : ''}>(not connected)</option>` : (!cur ? '<option value="" selected disabled>Choose an address…</option>' : '');
+  if (mode !== 'coil') h += grp('Inputs', board.inputs.map(i => [i.addr, '%' + i.addr + '  ' + i.name]));
+  h += grp('Outputs', board.outputs.map(o => [o.addr, '%' + o.addr + '  ' + o.name]));
+  h += grp('Memory bits', mList().map(m => [m, '%' + m + (prog.mtags[m] ? '  ' + prog.mtags[m] : '')]));
+  if (mode !== 'coil') {
+    h += grp('System memory', Object.entries(SYS).map(([a, n]) => [a, '%' + a + '  ' + n]));
+    const mem = [];
+    for (const b of instList()) (BOX_KIND[b.type] === 'T' ? ['Q'] : ['QU', 'QD']).forEach(m => mem.push([b.inst + '.' + m, '"' + b.inst + '".' + m]));
+    h += grp('Timer / counter bits', mem);
+  }
+  const all = h.includes(`value="${cur}"`);
+  if (cur && !all) h += `<option value="${esc(cur)}" selected>${esc(cur)}</option>`;
+  return h;
+}
+function nextInst(kind) {
+  const pre = kind === 'T' ? 'IEC_Timer_' : 'IEC_Counter_';
+  const used = new Set(instList().map(b => b.inst));
+  let i = 0; while (used.has(pre + i + '_DB')) i++;
+  return pre + i + '_DB';
+}
+const allowC = () => CONTACTS.filter(c => scen.allow.includes(c));
+const allowCoil = () => COILS.filter(c => scen.allow.includes(c));
+const allowBox = () => BOXES.filter(c => scen.allow.includes(c));
+const newEl = () => allowC()[0] === 'CMP' ? { t: 'CMP', cmp: '>=', a: '', b: 'T#0S' } : { t: allowC()[0] || 'NO', op: '' };
+
+// ---------- ladder rendering ----------
+const CW = 118, CMPW = 150, RH = 88, SG = 30, JW = 12, Y0 = 56, RAIL = 12, BW = 132;
+const ew = el => el.t === 'CMP' ? CMPW : CW;
+function L(x1, y1, x2, y2, p) {
+  if (!running || p === undefined) return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="var(--wire)" stroke-width="1.6"/>`;
+  return p ? `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="var(--flow)" stroke-width="3"/>`
+    : `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="var(--noflow)" stroke-width="1.6" stroke-dasharray="5 4"/>`;
+}
+const T = (x, y, s, cls = '', anchor = 'middle', fill = 'var(--ink)', size = 11) => `<text x="${x}" y="${y}" text-anchor="${anchor}" font-size="${size}" fill="${fill}" class="${cls}" font-family="IBM Plex Mono,monospace">${esc(s)}</text>`;
+const slot = (cx, cy, k, title) => `<g class="slot" data-k="${k}" tabindex="0" role="button" aria-label="${title}"><title>${title}</title><circle cx="${cx}" cy="${cy}" r="9" stroke-width="1.5"/><path d="M${cx - 4} ${cy}h8M${cx} ${cy - 4}v8" stroke="var(--teal)" stroke-width="1.8"/></g>`;
+function drawEl(el, x, y, k, mon) {
+  const w = ew(el), cx = x + w / 2, m = mon.get(el) || {};
+  const pIn = running ? m.in : undefined, pOut = running ? m.out : undefined;
+  const on = running && m.c, col = on ? 'var(--flow)' : 'var(--wire)';
+  let s = `<g class="el${sel === k ? ' sel' : ''}" data-k="${k}" tabindex="0" role="button"><rect class="hit" x="${x + 4}" y="${y - 50}" width="${w - 8}" height="72" rx="7" fill="transparent" stroke="transparent"/>`;
+  if (el.t === 'CMP') {
+    s += L(x, y, cx - 30, y, pIn) + L(cx + 30, y, x + w, y, pOut);
+    s += `<rect x="${cx - 30}" y="${y - 17}" width="60" height="34" rx="3" fill="${on ? 'rgb(22 163 74 / .15)' : 'var(--panel)'}" stroke="${col}" stroke-width="1.5"/>`;
+    s += T(cx, y + 1, el.cmp, '', 'middle', col, 14) + T(cx, y + 13, opType(el.a), '', 'middle', 'var(--mute)', 9);
+    const [a1, a2] = opLines(el.a);
+    s += T(cx, y - 37, el.a ? a1 : '<??.?>', '', 'middle', el.a ? 'var(--teal)' : 'var(--bad)', 10.5) + T(cx, y - 24, a2, '', 'middle', 'var(--ink)', 10.5);
+    s += T(cx, y + 32, el.b, '', 'middle', 'var(--ink)', 11);
+  } else {
+    s += L(x, y, cx - 7, y, pIn) + L(cx + 7, y, x + w, y, pOut);
+    s += `<path d="M${cx - 7} ${y - 13}v26M${cx + 7} ${y - 13}v26" stroke="${col}" stroke-width="2.4"/>`;
+    if (el.t === 'NC') s += `<path d="M${cx - 11} ${y + 11}L${cx + 11} ${y - 11}" stroke="${col}" stroke-width="1.8"/>`;
+    if (el.t === 'P' || el.t === 'N') s += T(cx, y + 4, el.t, '', 'middle', col, 12);
+    const [a1, a2] = opLines(el.op);
+    s += T(cx, y - 34, a1, '', 'middle', el.op ? 'var(--teal)' : 'var(--bad)', 10.5) + T(cx, y - 21, a2, '', 'middle', 'var(--ink)', 10.5);
+  }
+  return s + '</g>';
+}
+function drawCoil(c, cx, y, k, p) {
+  const col = running && p ? 'var(--flow)' : 'var(--wire)';
+  const [a1, a2] = opLines(c.op);
+  return `<g class="el${sel === k ? ' sel' : ''}" data-k="${k}" tabindex="0" role="button"><rect class="hit" x="${cx - 56}" y="${y - 50}" width="112" height="72" rx="7" fill="transparent" stroke="transparent"/>
+<path d="M${cx - 8} ${y - 13}Q${cx - 16} ${y} ${cx - 8} ${y + 13}M${cx + 8} ${y - 13}Q${cx + 16} ${y} ${cx + 8} ${y + 13}" fill="none" stroke="${col}" stroke-width="2.2"/>
+${c.type !== '=' ? T(cx, y + 4, c.type, '', 'middle', col, 12) : ''}${L(cx + 14, y, cx + 30, y, running ? p : undefined)}
+${T(cx, y - 34, a1, '', 'middle', c.op ? 'var(--teal)' : 'var(--bad)', 10.5)}${T(cx, y - 21, a2, '', 'middle', 'var(--ink)', 10.5)}</g>`;
+}
+function boxPins(b) {
+  switch (b.type) {
+    case 'NORM_X': case 'SCALE_X': return { l: [['EN'], ['MIN', b.min], ['VALUE', b.value], ['MAX', b.max]], r: [['ENO'], ['OUT']] };
+    case 'TONR': return { l: [['IN'], ['R', b.r], ['PT', b.pt]], r: [['Q'], ['ET']] };
+    case 'CTU': return { l: [['CU'], ['R', b.r], ['PV', b.pv]], r: [['Q'], ['CV']] };
+    case 'CTD': return { l: [['CD'], ['LD', b.ld], ['PV', b.pv]], r: [['Q'], ['CV']] };
+    case 'CTUD': return { l: [['CU'], ['CD', b.cd], ['R', b.r], ['LD', b.ld], ['PV', b.pv]], r: [['QU'], ['QD'], ['CV']] };
+    default: return { l: [['IN'], ['PT', b.pt]], r: [['Q'], ['ET']] };
+  }
+}
+function drawBox(b, bx, y, k, pIn, pOut) {
+  const pins = boxPins(b), rows = Math.max(pins.l.length, pins.r.length), h = 30 + rows * 22, top = y - 26;
+  const inst = plc && plc.inst[b.inst], X = BOX_KIND[b.type] === 'X';
+  let s = `<g class="el${sel === k ? ' sel' : ''}" data-k="${k}" tabindex="0" role="button"><rect class="hit" x="${bx - 60}" y="${top - 30}" width="${BW + 120}" height="${h + 36}" rx="7" fill="transparent" stroke="transparent"/>`;
+  if (!X) s += T(bx + BW / 2, top - 8, '"' + b.inst + '"', '', 'middle', 'var(--teal)', 10.5);
+  s += `<rect x="${bx}" y="${top}" width="${BW}" height="${h}" rx="3" fill="var(--panel)" stroke="var(--wire)" stroke-width="1.4"/>`;
+  s += T(bx + BW / 2, top + 16, b.type + (BOX_KIND[b.type] === 'T' ? '  Time' : X ? (b.type === 'NORM_X' ? '  Int→Real' : '  Real') : '  Int'), '', 'middle', 'var(--ink)', 12);
+  pins.l.forEach(([n, v], i) => {
+    const py = y + i * 22 + (i ? 4 : 0);
+    s += T(bx + 6, py + 4, n, '', 'start', 'var(--ink)', 10.5);
+    if (i) { s += `<line x1="${bx - 10}" y1="${py}" x2="${bx}" y2="${py}" stroke="var(--wire)"/>`; s += T(bx - 13, py + 4, v ? (['PT', 'PV', 'MIN', 'MAX'].includes(n) ? v : isWord(v) ? '%' + v : shortOp(v)) : '…', '', 'end', v ? 'var(--ink)' : 'var(--mute)', 10.5); }
+  });
+  pins.r.forEach(([n], i) => {
+    const py = y + i * 22 + (i ? 4 : 0);
+    s += T(bx + BW - 6, py + 4, n, '', 'end', 'var(--ink)', 10.5);
+    if (n === 'OUT') s += T(bx + BW + 8, py + 4, '%' + b.out + (running && plc ? ' = ' + (+(plc.words[b.out] || 0)).toFixed(3) : ''), '', 'start', running ? 'var(--flow)' : 'var(--ink)', 10.5);
+    else if (i && running && inst) {
+      const v = n === 'ET' ? fmtTime(inst.ET) : n === 'CV' ? inst.CV : (inst[n] ? 'TRUE' : 'FALSE');
+      s += T(bx + BW + 8, py + 4, v, '', 'start', 'var(--flow)', 10.5);
+    }
+  });
+  s += L(bx - 22, y, bx, y, pIn) + L(bx + BW, y, bx + BW + 22, y, pOut);
+  return s + '</g>';
+}
+function buildNet(n, ni) {
+  const mon = plc && running ? plc.mon : new Map();
+  let s = '', x = RAIL, rows = 1;
+  const pIn0 = running ? true : undefined;
+  let pPrev = pIn0;
+  for (let gi = 0; gi <= n.groups.length; gi++) {
+    s += L(x, Y0, x + SG, Y0, pPrev) + slot(x + SG / 2, Y0, 'ins:' + ni + ':' + gi, 'Insert contact');
+    x += SG;
+    if (gi === n.groups.length) break;
+    const g = n.groups[gi], gm = mon.get(g) || {}, nb = g.branches.length, multi = nb > 1;
+    rows = Math.max(rows, nb);
+    const lens = g.branches.map(b => b.reduce((a, e) => a + ew(e), 0));
+    const inner = Math.max(...lens, 0) + (multi ? SG : 0);
+    const xL = x + (multi ? JW : 0), xR = xL + inner;
+    if (multi) s += L(x, Y0, xL, Y0, running ? gm.in : undefined);
+    g.branches.forEach((br, bi) => {
+      const y = Y0 + bi * RH; let ex = xL;
+      br.forEach((el, ei) => { s += drawEl(el, ex, y, `el:${ni}:${gi}:${bi}:${ei}`, mon); ex += ew(el); });
+      if (multi) {
+        const bo = running ? mon.get(br) : undefined;
+        s += L(ex, y, xR, y, bo) + slot(xR - SG / 2, y, `app:${ni}:${gi}:${bi}`, 'Add contact in series on this branch');
+      }
+    });
+    if (multi) {
+      s += L(xL, Y0, xL, Y0 + (nb - 1) * RH, running ? gm.in : undefined) + L(xR, Y0, xR, Y0 + (nb - 1) * RH, running ? gm.out : undefined);
+      s += L(xR, Y0, xR + JW, Y0, running ? gm.out : undefined);
+    }
+    x = xR + (multi ? JW : 0);
+    pPrev = running ? gm.out : undefined;
+  }
+  const rlo = running ? mon.get(n) : undefined;
+  let src = x, cp = rlo, boxRows = 0;
+  if (n.box) {
+    const bx = x + 70, bm = mon.get(n.box) || {};
+    s += L(x, Y0, bx - 22, Y0, rlo) + drawBox(n.box, bx, Y0, 'box:' + ni, rlo, running ? bm.out : undefined);
+    src = bx + BW + 22; cp = running ? bm.out : undefined;
+    const pins = boxPins(n.box); boxRows = Math.max(pins.l.length, pins.r.length);
+  }
+  const avail = ($('nets').clientWidth || 700) - 4, j = Math.max(src + 30, avail - 150, 360), cx = j + 80, nc = n.coils.length;
+  s += L(src, Y0, j, Y0, cp);
+  n.coils.forEach((c, ci) => {
+    const y = Y0 + ci * RH;
+    s += L(j, y, cx - 12, y, cp) + drawCoil(c, cx, y, `coil:${ni}:${ci}`, cp);
+  });
+  if (nc > 1) s += L(j, Y0, j, Y0 + (nc - 1) * RH, cp);
+  const sy = nc ? Y0 + (nc - 1) * RH + 46 : Y0;
+  if (!nc) s += L(j, Y0, cx - 12, Y0, cp);
+  if (nc) s += `<path d="M${j} ${Y0 + (nc - 1) * RH}V${sy}H${cx - 10}" fill="none" stroke="var(--line)" stroke-dasharray="3 3"/>`;
+  s += slot(nc ? cx : cx, sy, 'addcoil:' + ni, 'Add coil');
+  const W = cx + 66, H = Math.max(Y0 + (rows - 1) * RH + 44, sy + 22, Y0 + boxRows * 22 + 24);
+  return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><line x1="${RAIL}" y1="8" x2="${RAIL}" y2="${H - 8}" stroke="var(--wire)" stroke-width="3"/>${s}</svg>`;
+}
+function renderNets() {
+  const box = $('nets');
+  if (!prog.networks.length) { box.innerHTML = `<div class="empty"><p>No networks yet.</p><button class="btn pri" data-a="addnet">+ Add your first network</button></div>`; return; }
+  const ab = allowBox();
+  box.innerHTML = prog.networks.map((n, ni) => `<div class="net"><div class="nethead"><b>Network ${ni + 1}:</b>
+<input type="text" data-title="${ni}" value="${esc(n.title)}" placeholder="Title / comment" aria-label="Network ${ni + 1} title">
+${!n.box && ab.length ? `<select data-addbox="${ni}" aria-label="Insert a box"><option value="">+ Box…</option>${ab.map(b => `<option>${b}</option>`).join('')}</select>` : ''}
+<button class="btn sm" data-a="up" data-n="${ni}" aria-label="Move up"${ni ? '' : ' disabled'}>↑</button><button class="btn sm" data-a="down" data-n="${ni}" aria-label="Move down"${ni < prog.networks.length - 1 ? '' : ' disabled'}>↓</button>
+<button class="btn sm" data-a="dup" data-n="${ni}">Copy</button><button class="btn sm" data-a="del" data-n="${ni}">Delete</button></div>
+<div class="ladder" data-ladder="${ni}">${buildNet(n, ni)}</div></div>`).join('');
+}
+function refreshLadders() {
+  document.querySelectorAll('[data-ladder]').forEach(d => { const ni = +d.dataset.ladder; if (prog.networks[ni]) d.innerHTML = buildNet(prog.networks[ni], ni); });
+}
+
+// ---------- popover editor ----------
+const pop = $('pop');
+function closePop() { pop.style.display = 'none'; sel = null; refreshLadders(); }
+function placePop(anchor) {
+  const r = anchor.getBoundingClientRect();
+  pop.style.display = 'block';
+  const w = pop.offsetWidth, h = pop.offsetHeight;
+  let left = Math.min(Math.max(8, r.left + window.scrollX), window.scrollX + document.documentElement.clientWidth - w - 8);
+  let top = r.bottom + window.scrollY + 6;
+  if (r.bottom + h + 12 > window.innerHeight && r.top - h - 6 > 0) top = r.top + window.scrollY - h - 6;
+  pop.style.left = left + 'px'; pop.style.top = top + 'px';
+}
+function getRef(k) {
+  const p = k.split(':'), ni = +p[1], n = prog.networks[ni];
+  if (p[0] === 'el') { const [gi, bi, ei] = p.slice(2).map(Number); return { n, ni, gi, bi, ei, g: n.groups[gi], br: n.groups[gi].branches[bi], el: n.groups[gi].branches[bi][ei] }; }
+  if (p[0] === 'coil') return { n, ni, ci: +p[2], c: n.coils[+p[2]] };
+  return { n, ni };
+}
+function openKey(k) {
+  const a = document.querySelector(`[data-k="${k}"]`);
+  sel = k; refreshLadders();
+  const anchor = document.querySelector(`[data-k="${k}"]`) || a;
+  const kind = k.split(':')[0];
+  if (kind === 'el') popEl(k); else if (kind === 'coil') popCoil(k); else if (kind === 'box') popBox(k);
+  placePop(anchor);
+  const f = pop.querySelector('select,input'); if (f) f.focus({ preventScroll: true });
+}
+function segBtns(list, cur, name, label) { return `<div class="seg" role="group" aria-label="${label}">${list.map(t => `<button type="button" data-${name}="${t}" aria-pressed="${t === cur}">${esc(CSHORT[t] || t)}</button>`).join('')}</div>`; }
+function mTagField(op) { return (/^M\d+\.\d$/.test(op || '') || /^MD\d+$/.test(op || '')) && !SYS[op] ? `<label for="pTag">Tag name for %${op}</label><input type="text" id="pTag" value="${esc(prog.mtags[op] || '')}" placeholder="e.g. State Red">` : ''; }
+function wireTag(op) { const t = $('pTag'); if (t) t.onchange = () => mutate(() => { const v = t.value.trim().slice(0, 24); if (v) prog.mtags[op] = v; else delete prog.mtags[op]; }); }
+function popEl(k) {
+  const r = getRef(k), el = r.el;
+  let h = `<label>Instruction</label>${segBtns(allowC(), el.t, 'ct', 'Instruction type')}<p class="small" style="margin:4px 0 0">${esc(CNAME[el.t] || '')}</p>`;
+  if (el.t === 'CMP') {
+    const ms = instList().length + (board.analog || []).length;
+    h += `<label for="pCmp">Comparison</label><select id="pCmp">${['==', '<>', '>=', '<=', '>', '<'].map(o => `<option${o === el.cmp ? ' selected' : ''}>${o}</option>`).join('')}</select>
+<label for="pA">IN1 (value to compare)</label><select id="pA">${valueOptions(el.a, true)}</select>
+${ms ? '' : '<p class="small">Add a timer or counter box first.</p>'}
+<label for="pB">IN2 (constant, ${opType(el.a)})</label><input type="text" id="pB" class="mono" value="${esc(el.b)}" placeholder="${{ Time: 'T#5S', Int: '10', Real: '3.0' }[opType(el.a)]}">${mTagField(el.a)}`;
+  } else {
+    h += `<label for="pOp">Address</label><select id="pOp">${bitOptions(el.op, 'contact')}</select>${mTagField(el.op)}`;
+  }
+  h += `<div class="row"><button class="btn sm" id="pOr">OR branch</button><button class="btn sm" id="pSer">Series after</button><button class="btn sm" id="pDel">Delete</button><button class="btn sm" id="pOk" style="margin-left:auto">Done</button></div>`;
+  pop.innerHTML = h;
+  pop.querySelectorAll('[data-ct]').forEach(b => b.onclick = () => {
+    const t = b.dataset.ct; if (t === el.t) return;
+    mutate(() => { if (t === 'CMP') { r.br[r.ei] = { t: 'CMP', cmp: '>=', a: '', b: 'T#0S' }; } else if (el.t === 'CMP') r.br[r.ei] = { t, op: '' }; else el.t = t; });
+    openKey(k);
+  });
+  if (el.t === 'CMP') {
+    $('pCmp').onchange = e => mutate(() => el.cmp = e.target.value);
+    $('pA').onchange = e => { mutate(() => { el.a = e.target.value; const t = opType(el.a); el.b = t === 'Time' ? (parseTime(el.b) != null ? el.b : 'T#5S') : t === 'Real' ? (isNaN(parseFloat(el.b)) || /T#/.test(el.b) ? '3.0' : el.b) : (/^-?\d+$/.test(el.b) ? el.b : '5'); }); openKey(k); };
+    wireTag(el.a);
+    $('pB').onchange = e => mutate(() => { let v = e.target.value.trim().toUpperCase(); if (/\.ET$/.test(el.a) && /^\d+(\.\d+)?$/.test(v)) v = 'T#' + v + 'S'; el.b = v; });
+  } else {
+    $('pOp').onchange = e => { mutate(() => el.op = e.target.value); openKey(k); };
+    wireTag(el.op);
+  }
+  $('pOr').onclick = () => { mutate(() => r.g.branches.push([newEl()])); openKey(`el:${r.ni}:${r.gi}:${r.g.branches.length - 1}:0`); };
+  $('pSer').onclick = () => {
+    if (r.g.branches.length === 1) { mutate(() => r.n.groups.splice(r.gi + 1, 0, { branches: [[newEl()]] })); openKey(`el:${r.ni}:${r.gi + 1}:0:0`); }
+    else { mutate(() => r.br.splice(r.ei + 1, 0, newEl())); openKey(`el:${r.ni}:${r.gi}:${r.bi}:${r.ei + 1}`); }
+  };
+  $('pDel').onclick = () => { mutate(() => { r.br.splice(r.ei, 1); if (!r.br.length) r.g.branches.splice(r.bi, 1); if (!r.g.branches.length) r.n.groups.splice(r.gi, 1); }); closePop(); };
+  $('pOk').onclick = closePop;
+}
+function popCoil(k) {
+  const r = getRef(k), c = r.c;
+  pop.innerHTML = `<label>Coil</label>${segBtns(allowCoil(), c.type, 'co', 'Coil type')}<p class="small" style="margin:4px 0 0">${{ '=': 'Assign: output follows the rung', S: 'Set: latches the bit on', R: 'Reset: turns the bit off' }[c.type]}</p>
+<label for="pOp">Address</label><select id="pOp">${bitOptions(c.op, 'coil')}</select>${mTagField(c.op)}
+<div class="row"><button class="btn sm" id="pDel">Delete</button><button class="btn sm" id="pOk" style="margin-left:auto">Done</button></div>`;
+  pop.querySelectorAll('[data-co]').forEach(b => b.onclick = () => { mutate(() => c.type = b.dataset.co); openKey(k); });
+  $('pOp').onchange = e => { mutate(() => c.op = e.target.value); openKey(k); };
+  wireTag(c.op);
+  $('pDel').onclick = () => { mutate(() => r.n.coils.splice(r.ci, 1)); closePop(); };
+  $('pOk').onclick = closePop;
+}
+function popBox(k) {
+  const r = getRef(k), b = r.n.box, kind = BOX_KIND[b.type];
+  const same = allowBox().filter(t => BOX_KIND[t] === kind);
+  if (kind === 'X') {
+    pop.innerHTML = `<label>Block</label>${segBtns(same, b.type, 'bt', 'Block type')}
+<label for="pMin">MIN</label><input type="text" id="pMin" class="mono" value="${esc(b.min)}">
+<label for="pVal">VALUE</label><select id="pVal">${valueOptions(b.value, false)}</select>
+<label for="pMax">MAX</label><input type="text" id="pMax" class="mono" value="${esc(b.max)}">
+<label for="pOut">OUT (Real)</label><select id="pOut">${MDS.map(m => `<option value="${m}"${m === b.out ? ' selected' : ''}>%${m}${prog.mtags[m] ? '  ' + esc(prog.mtags[m]) : ''}</option>`).join('')}</select>${mTagField(b.out)}
+<p class="small">${b.type === 'NORM_X' ? 'OUT = (VALUE − MIN) ÷ (MAX − MIN): turns a raw value into 0.0–1.0.' : 'OUT = VALUE × (MAX − MIN) + MIN: turns 0.0–1.0 into engineering units, e.g. bar.'} Runs while EN (the rung) is TRUE.</p>
+<div class="row"><button class="btn sm" id="pDel">Delete box</button><button class="btn sm" id="pOk" style="margin-left:auto">Done</button></div>`;
+    pop.querySelectorAll('[data-bt]').forEach(x => x.onclick = () => { mutate(() => b.type = x.dataset.bt); openKey(k); });
+    $('pMin').onchange = e => mutate(() => b.min = e.target.value.trim());
+    $('pMax').onchange = e => mutate(() => b.max = e.target.value.trim());
+    $('pVal').onchange = e => mutate(() => b.value = e.target.value);
+    $('pOut').onchange = e => { mutate(() => b.out = e.target.value); openKey(k); };
+    wireTag(b.out);
+    $('pDel').onclick = () => { mutate(() => r.n.box = null); closePop(); };
+    $('pOk').onclick = closePop;
+    return;
+  }
+  const pins = boxPins(b).l.slice(1).filter(p => !['PT', 'PV'].includes(p[0]));
+  pop.innerHTML = `<label>Block <span class="mono">"${esc(b.inst)}"</span></label>${segBtns(same, b.type, 'bt', 'Block type')}
+${kind === 'T' ? `<label for="pPT">PT — preset time</label><input type="text" id="pPT" class="mono" value="${esc(b.pt)}" placeholder="T#5S">`
+      : `<label for="pPV">PV — preset value</label><input type="text" id="pPV" class="mono" inputmode="numeric" value="${esc(b.pv)}" placeholder="10">`}
+${pins.map(([n]) => `<label for="pin${n}">${n} input</label><select id="pin${n}" data-pin="${n.toLowerCase()}">${bitOptions(b[n.toLowerCase()] || '', 'pin')}</select>`).join('')}
+<p class="small">${{ TON: 'Q turns on when IN has been on for PT.', TOF: 'Q stays on for PT after IN turns off.', TP: 'A rising edge on IN gives a pulse of length PT.', TONR: 'Like TON but keeps ET when IN turns off. R clears it.', CTU: 'Counts up on each rising edge of CU. Q when CV ≥ PV.', CTD: 'LD loads PV. Counts down on CD. Q when CV ≤ 0.', CTUD: 'CU counts up, CD counts down. QU when CV ≥ PV, QD when CV ≤ 0.' }[b.type]}</p>
+<div class="row"><button class="btn sm" id="pDel">Delete box</button><button class="btn sm" id="pOk" style="margin-left:auto">Done</button></div>`;
+  pop.querySelectorAll('[data-bt]').forEach(x => x.onclick = () => { mutate(() => b.type = x.dataset.bt); openKey(k); });
+  if ($('pPT')) $('pPT').onchange = e => mutate(() => { let v = e.target.value.trim().toUpperCase(); if (/^\d+(\.\d+)?$/.test(v)) v = 'T#' + v + 'S'; b.pt = v; });
+  if ($('pPV')) $('pPV').onchange = e => mutate(() => b.pv = e.target.value.trim());
+  pop.querySelectorAll('[data-pin]').forEach(s => s.onchange = () => mutate(() => b[s.dataset.pin] = s.value));
+  $('pDel').onclick = () => { mutate(() => r.n.box = null); closePop(); };
+  $('pOk').onclick = closePop;
+}
+
+// ---------- events: editor ----------
+$('nets').addEventListener('click', e => {
+  const a = e.target.closest('[data-a]');
+  if (a) {
+    const ni = +a.dataset.n, act = a.dataset.a, N = prog.networks;
+    if (act === 'addnet') addNet();
+    if (act === 'up') mutate(() => [N[ni - 1], N[ni]] = [N[ni], N[ni - 1]]);
+    if (act === 'down') mutate(() => [N[ni + 1], N[ni]] = [N[ni], N[ni + 1]]);
+    if (act === 'del') mutate(() => N.splice(ni, 1));
+    if (act === 'dup') mutate(() => { const c = JSON.parse(JSON.stringify(N[ni])); if (c.box) c.box.inst = nextInst(BOX_KIND[c.box.type]); N.splice(ni + 1, 0, c); });
+    return;
+  }
+});
+let openedAt = 0;
+$('nets').addEventListener('pointerdown', e => {
+  const g = e.target.closest('[data-k]'); if (!g || e.button > 0) return;
+  e.preventDefault(); openedAt = performance.now(); activate(g.dataset.k);
+});
+$('nets').addEventListener('keydown', e => { const g = e.target.closest('[data-k]'); if (g && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); activate(g.dataset.k); } });
+function activate(k) {
+  const p = k.split(':'), ni = +p[1], n = prog.networks[ni];
+  if (p[0] === 'ins') { const gi = +p[2]; mutate(() => n.groups.splice(gi, 0, { branches: [[newEl()]] })); openKey(`el:${ni}:${gi}:0:0`); }
+  else if (p[0] === 'app') { const [gi, bi] = [+p[2], +p[3]]; mutate(() => n.groups[gi].branches[bi].push(newEl())); openKey(`el:${ni}:${gi}:${bi}:${n.groups[gi].branches[bi].length - 1}`); }
+  else if (p[0] === 'addcoil') { mutate(() => n.coils.push({ type: allowCoil()[0] || '=', op: '' })); openKey(`coil:${ni}:${n.coils.length - 1}`); }
+  else openKey(k);
+}
+$('nets').addEventListener('change', e => {
+  const t = e.target;
+  if (t.dataset.title !== undefined) mutate(() => prog.networks[+t.dataset.title].title = t.value.slice(0, 80));
+  if (t.dataset.addbox !== undefined && t.value) {
+    const ni = +t.dataset.addbox, type = t.value, kind = BOX_KIND[type];
+    mutate(() => prog.networks[ni].box = kind === 'T' ? { type, inst: nextInst('T'), pt: 'T#5S', r: '' } : kind === 'X' ? (type === 'NORM_X' ? { type, min: '0', max: '27648', value: (board.analog || [{ addr: 'MD10' }])[0].addr, out: 'MD10' } : { type, min: '0.0', max: '10.0', value: 'MD10', out: 'MD14' }) : { type, inst: nextInst('C'), pv: '10', r: '', ld: '', cd: '' });
+    openKey('box:' + ni);
+  }
+});
+document.addEventListener('click', e => { if (performance.now() - openedAt < 500) return; if (pop.style.display === 'block' && !pop.contains(e.target) && !e.target.closest('[data-k]')) closePop(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && pop.style.display === 'block') closePop(); });
+function addNet() { mutate(() => prog.networks.push({ title: '', comment: '', groups: [], coils: [], box: null })); }
+$('addNet').onclick = addNet;
+$('undoBtn').onclick = () => { if (!undoStack.length) return; prog = JSON.parse(undoStack.pop()); save(); restartIfRunning(); closePop(); renderNets(); renderTags(); };
+$('clearBtn').onclick = () => { if (!prog.networks.length) return; setProg({ networks: [], mtags: {} }); };
+$('copyFrom').onchange = e => {
+  const v = e.target.value; e.target.value = '';
+  if (v === 'model') setProg(MODELS[scen.id]());
+  else if (v === 'starter') setProg(starter(scen.id));
+  else if (v) { const p = store.get('prog.' + v); if (p) setProg(JSON.parse(JSON.stringify(p))); }
+};
+function renderCopyFrom() {
+  const others = SCENARIOS.filter(s => s.id !== scen.id && store.get('prog.' + s.id) && (store.get('prog.' + s.id).networks || []).length);
+  $('copyFrom').innerHTML = `<option value="">Start from…</option>${others.map(s => `<option value="${s.id}">My ${s.id} program</option>`).join('')}<option value="starter">Blank / starter</option>${TUTOR ? '<option value="model">Model answer (tutor)</option>' : ''}`;
+}
+
+// ---------- run / stop ----------
+function showErrs(list) { $('errs').innerHTML = list.length ? `<div class="errs"><b>Compile: ${list.length} error${list.length > 1 ? 's' : ''}</b><ul>${list.slice(0, 8).map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''; }
+function setRun(on) {
+  if (on) { const errs = problems(prog, board); showErrs(errs); if (errs.length) return; plc = new PLC(prog); const v = BOARD_VIEWS[scen.board]; if (v.reset) v.reset(); }
+  running = on;
+  $('runBtn').textContent = on ? '■ Stop' : '▶ Run'; $('runBtn').className = 'btn ' + (on ? 'stop' : 'run');
+  refreshLadders(); updateLive();
+}
+$('runBtn').onclick = () => setRun(!running);
+$('restartBtn').onclick = () => { if (running) { plc = new PLC(prog); const v = BOARD_VIEWS[scen.board]; if (v.reset) v.reset(); } else setRun(true); };
+$('speed').onchange = e => speed = +e.target.value;
+
+// ---------- board ----------
+function renderBoard() {
+  BOARD_VIEWS[scen.board].render($('boardCard'), board, (addr, v) => { inputs[addr] = v; updateLive(); }, { restart: () => { if (running) { plc = new PLC(prog); refreshLadders(); updateLive(); } } });
+}
+function renderTags() {
+  const rows = [...board.inputs.map(i => [i.addr, i.name]), ...board.outputs.map(o => [o.addr, o.name]),
+    ...Object.entries(prog.mtags || {}).sort(), ...Object.entries(SYS)];
+  (board.analog || []).forEach(a => rows.splice(board.inputs.length + board.outputs.length, 0, [a.addr, a.name]));
+  $('tagTable').innerHTML = rows.map(([a, n]) => `<tr><td>%${esc(a)}</td><td>${esc(n)}</td><td class="small">${/^IW/.test(a) ? 'Int' : /^MD/.test(a) ? 'Real' : 'Bool'}</td></tr>`).join('');
+}
+function updateLive() {
+  const q = a => running && plc ? !!plc.mem[a] : false;
+  BOARD_VIEWS[scen.board].update(q, inputs);
+  $('diLeds').innerHTML = [0, 1, 2, 3, 4, 5, 6, 7].map(i => `<span class="led${inputs['I0.' + i] ? ' on' : ''}">.${i}</span>`).join('') + (board.inputs.some(i => /^I1/.test(i.addr)) ? '<span style="width:8px"></span>' + [0, 1].map(i => `<span class="led${inputs['I1.' + i] ? ' on' : ''}" style="width:26px">b.${i}</span>`).join('') : '');
+  $('dqLeds').innerHTML = [0, 1, 2, 3, 4, 5, 6, 7].map(i => `<span class="led${q('Q0.' + i) ? ' on' : ''}">.${i}</span>`).join('');
+  $('runLed').textContent = running ? 'RUN' : 'STOP'; $('runLed').className = 'led ' + (running ? 'run' : 'stopc');
+  $('scanCount').textContent = plc && running ? plc.scans.toLocaleString('en-GB') : '0';
+  const bx = instList();
+  $('watchBox').innerHTML = bx.length ? `<h3>Instance data</h3><table class="watch mono"><tr><th>Block</th><th>Value</th><th>Output</th></tr>${bx.map(b => {
+    const i = plc && running && plc.inst[b.inst];
+    const v = BOX_KIND[b.type] === 'T' ? fmtTime(i ? i.ET : 0) + ' / ' + (b.pt || '?') : 'CV ' + (i ? i.CV : 0) + ' / ' + (b.pv || '?');
+    const o = BOX_KIND[b.type] === 'T' ? 'Q ' + (i && i.Q ? '1' : '0') : 'QU ' + (i && i.QU ? '1' : '0') + ' QD ' + (i && i.QD ? '1' : '0');
+    return `<tr><td>${esc(b.inst.replace('IEC_', '').replace('_DB', ''))} <span class="small">${b.type}</span></td><td>${v}</td><td>${o}</td></tr>`;
+  }).join('')}</table>` : '';
+  const words = [...(board.analog || []).map(a => a.addr), ...[...new Set(JSON.stringify(prog).match(/MD\d+/g) || [])]];
+  if (words.length) $('watchBox').innerHTML += `<h3>Analogue and Real values</h3><table class="watch mono">${words.map(w => {
+    const v = plc && running ? (plc.words[w] || 0) : (/^IW/.test(w) && inputs[w] != null ? inputs[w] : 0);
+    return `<tr><td>%${w} <span class="small">${esc(tagOf(w))}</span></td><td></td><td>${/^MD/.test(w) ? (+v).toFixed(3) : v}</td></tr>`;
+  }).join('')}</table>`;
+}
+
+// ---------- scenario / brief / check ----------
+function renderTabs() {
+  requestAnimationFrame(() => { const t = document.querySelector('.tab[aria-selected=true]'); if (t) t.scrollIntoView({ block: 'nearest', inline: 'nearest' }); });
+  $('tabs').innerHTML = SCENARIOS.map(s => `<button class="tab${passed[s.id] ? ' done' : ''}" role="tab" aria-selected="${s.id === scen.id}" data-s="${s.id}"><b>${s.id}</b><small>${esc(s.title)}</small></button>`).join('');
+}
+$('tabs').onclick = e => { const b = e.target.closest('[data-s]'); if (b && b.dataset.s !== scen.id) load(b.dataset.s); };
+function renderBrief() {
+  const allowed = scen.allow.map(a => ({ NO: 'NO contact', NC: 'NC contact', P: 'P edge', N: 'N edge', '=': 'Coil', S: 'Set', R: 'Reset', CMP: 'Comparators' }[a] || a)).join(' · ');
+  $('brief').innerHTML = `<p class="small" style="margin:0">${scen.id} · ${esc(board.name)} board</p><h2>${esc(scen.title)}</h2>${scen.brief}
+${scen.fault ? `<div class="row seg" style="margin:10px 0">${FAULTS.map((f, i) => `<button type="button" data-fault="${i}">${f.name}</button>`).join('')}</div><p class="small">Loading a fault replaces your program (Undo brings it back).</p>` : ''}
+<h3>Sequence</h3><table class="seq">${scen.seq.map(([a, b]) => `<tr><td>${esc(a)}</td><td>${esc(b)}</td></tr>`).join('')}</table>
+<h3>Instructions available</h3><p class="small" style="margin:0">${esc(allowed)}</p>`;
+  $('brief').querySelectorAll('[data-fault]').forEach(b => b.onclick = () => { setProg(FAULTS[+b.dataset.fault].make()); });
+}
+function drawChart(test) {
+  const W = 300, lab = 62, lane = 18, tr = test.trace, Tm = tr[tr.length - 1].t, sx = t => lab + (t / Tm) * (W - lab - 6);
+  const H = test.watch.length * lane + 22;
+  let s = '';
+  test.watch.forEach((a, i) => {
+    const y = 4 + i * lane, isIn = a[0] === 'I';
+    const o = board.outputs.find(x => x.addr === a), col = isIn ? '#64748b' : LED_HEX[o.col];
+    s += `<text x="0" y="${y + 12}" font-size="10" fill="var(--ink)" font-family="IBM Plex Mono,monospace">${esc((isIn ? board.inputs.find(x => x.addr === a).name : o.name).slice(0, 13))}</text>`;
+    s += `<line x1="${lab}" y1="${y + 14}" x2="${W - 6}" y2="${y + 14}" stroke="var(--line)"/>`;
+    let start = null;
+    tr.forEach((r, k) => {
+      const v = isIn ? r.i[a] : r.q[a];
+      if (v && start === null) start = r.t - DT;
+      if ((!v || k === tr.length - 1) && start !== null) { s += `<rect x="${sx(start)}" y="${y + 3}" width="${Math.max(1, sx(r.t) - sx(start))}" height="11" fill="${col}" rx="1"/>`; start = null; }
+    });
+  });
+  for (let t = 0; t <= Tm / 1000; t += (Tm > 30000 ? 10 : 5)) s += `<text x="${sx(t * 1000)}" y="${H - 4}" font-size="9" fill="var(--mute)" text-anchor="middle" font-family="IBM Plex Mono,monospace">${t}s</text>`;
+  return `<div class="chart" style="margin-top:12px"><p class="small" style="margin:0 0 4px">What the checker saw — ${esc(test.name.split(' (')[0])}</p><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Timing chart of outputs during the test">${s}</svg></div>`;
+}
+$('checkBtn').onclick = () => {
+  const errs = problems(prog, board); showErrs(errs);
+  if (errs.length) { $('results').innerHTML = `<div class="verdict fail">Fix the compile errors first.</div>`; return; }
+  let res;
+  try { res = scen.tests(prog, board); } catch (e) { $('results').innerHTML = `<div class="verdict fail">The checker could not run this program.</div>`; return; }
+  if (!res.length) { $('results').innerHTML = `<div class="verdict pass">Free play — there are no checks for this task.</div>`; return; }
+  const must = res.filter(r => !r.optional), ok = must.every(r => !r.err);
+  passed[scen.id] = ok || !!passed[scen.id]; store.set('passed', passed); renderTabs();
+  const failChart = res.find(r => r.trace && r.err) || res.find(r => r.trace);
+  $('results').innerHTML = `<div class="verdict ${ok ? 'pass' : 'fail'}">${ok ? 'All checks passed — show your assessor.' : (must.filter(r => r.err).length + ' of ' + must.length + ' checks failed.')}</div>
+<ul class="res">${res.map(r => `<li><span class="${r.err ? (r.optional ? 'op' : 'no') : 'ok'}">${r.err ? (r.optional ? '–' : '✗') : '✓'}</span><span>${esc(r.name)}${r.err ? `<small>${esc(r.err)}</small>` : ''}</span></li>`).join('')}</ul>${failChart ? drawChart(failChart) : ''}`;
+};
+
+function load(id) {
+  if (running) setRun(false);
+  closePop();
+  scen = SCENARIOS.find(s => s.id === id); board = BOARDS[scen.board];
+  store.set('scenario', id);
+  prog = store.get('prog.' + id) || starter(id); prog.mtags = prog.mtags || {};
+  undoStack = []; plc = null; showErrs([]); $('results').innerHTML = '';
+  for (const k in inputs) delete inputs[k];
+  board.inputs.forEach(i => inputs[i.addr] = !!i.nc);
+  if (BOARD_VIEWS[scen.board].setScenario) BOARD_VIEWS[scen.board].setScenario(scen);
+  document.querySelector('main').classList.toggle('wide', !!board.wide);
+  renderTabs(); renderBrief(); renderBoard(); renderNets(); renderTags(); renderCopyFrom(); updateLive();
+}
+
+// ---------- main loop ----------
+let last = performance.now(), acc = 0, lastDraw = 0;
+function frame(now) {
+  const dt = Math.min(250, now - last); last = now;
+  const V = BOARD_VIEWS[scen.board], pl = V.plant;
+  if (running && plc) {
+    acc += dt * speed; let n = 0;
+    while (acc >= DT && n < 600) { if (pl) pl.feed(inputs); plc.scan(inputs); if (pl) pl.step(DT / 1000, a => !!plc.mem[a]); acc -= DT; n++; }
+  } else acc = 0;
+  if (V.tick) V.tick(dt * speed / 1000, a => running && plc ? !!plc.mem[a] : false, inputs, running);
+  if (now - lastDraw > 110) { lastDraw = now; if (running) { updateLive(); refreshLadders(); } }
+  requestAnimationFrame(frame);
+}
+board = BOARDS[SCENARIOS[0].board];
+const startId = store.get('scenario');
+load(SCENARIOS.some(s => s.id === startId) ? startId : SCENARIOS[0].id);
+let lastW = 0; new ResizeObserver(() => { const w = $('nets').clientWidth; if (Math.abs(w - lastW) > 20) { lastW = w; refreshLadders(); } }).observe($('nets'));
+requestAnimationFrame(frame);
+}
+
+</script>
+</body>
+</html>
