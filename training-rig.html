@@ -959,7 +959,7 @@ const RV = (() => {
     dt = Math.min(dt, 0.25);
     if (!running) { plant.feed(inputs); plant.step(dt, () => false); }
     const v = q('Q0.4') && !q('Q0.7') ? 1 : q('Q0.7') && !q('Q0.4') ? -1 : 0;
-    beltOff -= v * dt * RIG.SPEED * K;
+    beltOff += v * dt * RIG.SPEED * K;
     readLog();
     msgs.forEach(m => m.age += dt); msgs = msgs.filter(m => m.age < 5);
     draw(q, inputs);
