@@ -670,8 +670,8 @@ const BV = (() => {
   const COL = { red: ['#ff3b30', '#4a1512'], amber: ['#ffb000', '#4a3510'], green: ['#2bd96b', '#123d22'] };
   function led(a, x, y, lab, col, o = {}) {
     const [on, off] = COL[col], r = o.r || 9;
-    return `<circle data-led="${a}" cx="${x}" cy="${y}" r="${r}" fill="${off}" stroke="${o.ring || '#062712'}" stroke-width="1.5" data-on="${on}" data-off="${off}"/><circle cx="${x - r / 3}" cy="${y - r / 3}" r="${r / 3.4}" fill="#fff" opacity=".35"/>` +
-      (lab ? T(x, y + r + 13, lab, { s: o.s || 9, c: o.c }) : '') + (o.noaddr ? '' : T(x, y - r - 4, '%' + a, { s: 7.5, c: o.ac || '#bfe8c9' }));
+    return `<circle data-led="${a}" cx="${x}" cy="${y}" r="${r}" fill="${off}" stroke="${o.ring || '#2a0606'}" stroke-width="1.5" data-on="${on}" data-off="${off}"/><circle cx="${x - r / 3}" cy="${y - r / 3}" r="${r / 3.4}" fill="#fff" opacity=".35"/>` +
+      (lab ? T(x, y + r + 13, lab, { s: o.s || 9, c: o.c }) : '') + (o.noaddr ? '' : T(x, y - r - 4, '%' + a, { s: 7.5, c: o.ac || '#f3c9c2' }));
   }
   function btn(a, x, y, lab, o = {}) {
     const w = o.w || 30, c = o.col || '#e0322c', d = o.dark || '#5a0d0b';
@@ -690,18 +690,18 @@ const BV = (() => {
     return `<rect x="${x}" y="${y}" width="30" height="${ids.length * 15 + 6}" rx="3" fill="#145a2a" stroke="#062712"/>` + ids.map((id, i) => `<circle cx="${x + 15}" cy="${y + 11 + i * 15}" r="5" fill="#9aa5a0" stroke="#4b5652"/><circle data-term="${id}" cx="${x + 15}" cy="${y + 11 + i * 15}" r="2" fill="#4b5652"/>`).join('') + T(x - 7, y + ids.length * 7.5 + 3, lab, { s: 7.5, r: -90 });
   }
   const res = (x, y) => `<path d="M${x - 12} ${y}H${x + 20}" stroke="#bfbfbf"/><rect x="${x - 6}" y="${y - 3}" width="16" height="6" rx="2" fill="#d6b98c"/><path d="M${x - 2} ${y - 3}v6M${x + 2} ${y - 3}v6M${x + 6} ${y - 3}v6" stroke="#7a3b1b" stroke-width="1.2"/>`;
-  const slide = (k, x, y, lab, addr) => `<g data-sw="${k}" role="switch" tabindex="0" aria-label="${lab}" style="cursor:pointer"><rect x="${x - 10}" y="${y - 22}" width="20" height="44" rx="3" fill="#1d4ed8" stroke="#0b1f5c"/><rect class="knob" x="${x - 7}" y="${y - 19}" width="14" height="16" rx="2" fill="#f1f5f9"/></g>` + T(x + 18, y - 26, lab, { s: 8, a: 'start' }) + T(x + 18, y + 4, '%' + addr, { s: 8, a: 'start', c: '#bfe8c9' }) + `<text data-swt="${k}" x="${x + 18}" y="${y + 16}" font-size="8" fill="${SILK}" font-family="${MONO}">OFF</text>`;
+  const slide = (k, x, y, lab, addr) => `<g data-sw="${k}" role="switch" tabindex="0" aria-label="${lab}" style="cursor:pointer"><rect x="${x - 10}" y="${y - 22}" width="20" height="44" rx="3" fill="#1d4ed8" stroke="#0b1f5c"/><rect class="knob" x="${x - 7}" y="${y - 19}" width="14" height="16" rx="2" fill="#f1f5f9"/></g>` + T(x + 18, y - 26, lab, { s: 8, a: 'start' }) + T(x + 18, y + 4, '%' + addr, { s: 8, a: 'start', c: '#f3c9c2' }) + `<text data-swt="${k}" x="${x + 18}" y="${y + 16}" font-size="8" fill="${SILK}" font-family="${MONO}">OFF</text>`;
   // PCB conveyor silk: belt y, belt x range, units → px
   const PB0 = 250, PB1 = 650, PBY = 300, pu = u => PB0 + (u - 1) * 50;
   function pcbSVG() {
     const I8 = [0, 1, 2, 3, 4, 5, 6, 7].map(i => 'I0.' + i), Q8 = [0, 1, 2, 3, 4, 5, 6, 7].map(i => 'Q0.' + i);
     const nz = pu(BF.NZ), px = pu(BF.PX);
-    return `<svg viewBox="0 0 680 600" role="img" aria-label="Box filling board (green PCB)">
+    return `<svg viewBox="0 0 680 600" role="img" aria-label="Box filling board (red PCB)">
 <defs><filter id="bglow" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="3.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-<linearGradient id="bgreenpcb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1f8a44"/><stop offset="1" stop-color="#0f5a2b"/></linearGradient>
+<linearGradient id="bgreenpcb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b8231f"/><stop offset="1" stop-color="#7e1311"/></linearGradient>
 <clipPath id="bBeltClip"><rect x="${PB0}" y="${PBY - 60}" width="${PB1 - PB0}" height="62"/></clipPath></defs>
-<rect x="2" y="2" width="676" height="596" rx="8" fill="url(#bgreenpcb)" stroke="#062712" stroke-width="2"/>
-<path d="M120 60C220 90 300 200 290 360M300 40V420M380 60C420 120 430 200 420 420M620 120V440" stroke="#167536" stroke-width="6" fill="none" opacity=".7"/>
+<rect x="2" y="2" width="676" height="596" rx="8" fill="url(#bgreenpcb)" stroke="#4d0907" stroke-width="2"/>
+<path d="M120 60C220 90 300 200 290 360M300 40V420M380 60C420 120 430 200 420 420M620 120V440" stroke="#9c1b18" stroke-width="6" fill="none" opacity=".7"/>
 ${[[662, 18], [130, 70], [662, 582], [18, 582], [236, 380]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="9" fill="#d9d4cf" stroke="#8a7f78"/><circle cx="${x}" cy="${y}" r="4.5" fill="#6a605a"/>`).join('')}
 <circle cx="34" cy="26" r="8" fill="#aaa" stroke="#555"/><circle cx="56" cy="26" r="8" fill="#aaa" stroke="#555"/><circle cx="46" cy="44" r="7" fill="#aaa" stroke="#555"/>${T(100, 30, '24V IN', { s: 9 })}
 <rect x="150" y="16" width="80" height="20" rx="2" fill="#e0322c" stroke="#5a0d0b"/>${T(190, 30, 'FU1 1A', { s: 8, c: '#fff' })}
@@ -710,7 +710,7 @@ ${[[662, 18], [130, 70], [662, 582], [18, 582], [236, 380]].map(([x, y]) => `<ci
 <image href="data:image/png;base64,${LOGO_SILK}" x="96" y="80" width="140" height="64"/>${T(166, 160, 'Box Filling Simulator', { s: 10 })}
 ${term(30, 176, I8, 'J2 INPUTS')}${[0, 1, 2, 3, 4, 5, 6, 7].map(i => T(66, 190 + i * 15, 'I0.' + i, { s: 8.5, a: 'start' })).join('')}${[0,1,2,3,4,5,6,7].map(i => res(110, 187 + i * 15) + T(140, 190 + i * 15, 'R' + (i + 1), { s: 7, a: 'start' })).join('')}
 ${term(30, 320, Q8, 'J3 OUTPUTS')}${[0, 1, 2, 3, 4, 5, 6, 7].map(i => T(66, 334 + i * 15, 'Q0.' + i, { s: 8.5, a: 'start' })).join('')}${[0, 1, 2, 3, 4, 5].map(i => res(110, 331 + i * 15) + T(140, 334 + i * 15, 'R' + (i + 9), { s: 7, a: 'start' })).join('')}
-<path d="M${nz - 50} 96H${nz + 50}V150L${nz + 12} 190H${nz - 12}L${nz - 50} 150Z" fill="#0d4a23" stroke="${SILK}" stroke-width="2.4"/>${T(nz, 126, 'HOPPER', { s: 9 })}
+<path d="M${nz - 50} 96H${nz + 50}V150L${nz + 12} 190H${nz - 12}L${nz - 50} 150Z" fill="#5e0f0d" stroke="${SILK}" stroke-width="2.4"/>${T(nz, 126, 'HOPPER', { s: 9 })}
 <path d="M${nz} 190V206" stroke="${SILK}" stroke-width="5"/><g transform="translate(${nz} 214)"><rect x="-10" y="-8" width="20" height="16" fill="none" stroke="${SILK}" stroke-width="2"/><path id="bSolP" d="M-6 -4L6 4M6 -4L-6 4" stroke="${SILK}" stroke-width="2"/></g>
 ${led('Q0.5', nz + 76, 210, '', 'amber')}${T(nz + 76, 236, 'SOLENOID', { s: 8 })}
 <path id="bPourP" d="M${nz} 222V${PBY - 6}" stroke="#fcd34d" stroke-width="5" stroke-dasharray="6 5" opacity="0"/>
@@ -725,7 +725,7 @@ ${T(200, 470, 'CONVEYOR', { s: 7.5, a: 'start' })}${T(200, 536, 'SOUNDER', { s: 
 <rect x="236" y="458" width="428" height="130" rx="3" fill="none" stroke="${SILK}" stroke-width="1.2"/>
 ${led('Q0.2', 262, 484, 'RUN', 'green')}${led('Q0.1', 302, 484, 'FILL', 'amber')}${led('Q0.0', 342, 484, 'FULL', 'red')}
 ${btn('I0.0', 262, 546, 'START', { col: '#16a34a', dark: '#14532d' })}${btn('I0.1', 314, 546, 'STOP', { col: '#dc2626', dark: '#5a0d0b' })}${btn('I0.2', 366, 546, 'RESET', { col: '#2563eb', dark: '#1e3a8a' })}
-${estopG(436, 512, 20, { lab: 'E-STOP %I0.3' })}${['I0.0', 'I0.1', 'I0.2'].map((a, i) => T(262 + i * 52, 524, '%' + a, { s: 7.5, c: '#bfe8c9' })).join('')}
+${estopG(436, 512, 20, { lab: 'E-STOP %I0.3' })}${['I0.0', 'I0.1', 'I0.2'].map((a, i) => T(262 + i * 52, 524, '%' + a, { s: 7.5, c: '#f3c9c2' })).join('')}
 <g id="bSndP"><circle cx="596" cy="522" r="44" fill="#0b0b0b"/><circle cx="596" cy="522" r="40" fill="#1f1f1f" stroke="#000" stroke-width="2"/><circle cx="596" cy="522" r="28" fill="none" stroke="#2e2e2e" stroke-width="2"/><circle cx="596" cy="522" r="8" fill="#000"/></g>
 <path id="bWaveP" d="M524 502q-10 20 0 40M514 492q-16 30 0 60" stroke="#ffb000" stroke-width="3" fill="none" opacity="0"/>${T(596, 582, 'Sounder · %Q0.3', { s: 9 })}
 </svg>`;

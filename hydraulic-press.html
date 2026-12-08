@@ -707,8 +707,8 @@ const PV = (() => {
   const COL = { red: ['#ff3b30', '#4a1512'], amber: ['#ffb000', '#4a3510'], green: ['#2bd96b', '#123d22'] };
   function led(a, x, y, lab, col, o = {}) {
     const [on, off] = COL[col], r = o.r || 9;
-    return `<circle data-led="${a}" cx="${x}" cy="${y}" r="${r}" fill="${off}" stroke="${o.ring || '#062712'}" stroke-width="1.5" data-on="${on}" data-off="${off}"/><circle cx="${x - r / 3}" cy="${y - r / 3}" r="${r / 3.4}" fill="#fff" opacity=".35"/>` +
-      (lab ? T(x, y + r + 13, lab, { s: o.s || 8.5, c: o.c }) : '') + (o.noaddr ? '' : T(x, y - r - 4, '%' + a, { s: 7.5, c: o.ac || '#bfe8c9' }));
+    return `<circle data-led="${a}" cx="${x}" cy="${y}" r="${r}" fill="${off}" stroke="${o.ring || '#071c38'}" stroke-width="1.5" data-on="${on}" data-off="${off}"/><circle cx="${x - r / 3}" cy="${y - r / 3}" r="${r / 3.4}" fill="#fff" opacity=".35"/>` +
+      (lab ? T(x, y + r + 13, lab, { s: o.s || 8.5, c: o.c }) : '') + (o.noaddr ? '' : T(x, y - r - 4, '%' + a, { s: 7.5, c: o.ac || '#c7dbf5' }));
   }
   function btn(a, x, y, lab, o = {}) {
     const w = o.w || 30, c = o.col || '#e0322c', d = o.dark || '#5a0d0b';
@@ -726,16 +726,16 @@ const PV = (() => {
     return `<rect x="${x}" y="${y}" width="30" height="${ids.length * 15 + 6}" rx="3" fill="#145a2a" stroke="#062712"/>` + ids.map((id, i) => `<circle cx="${x + 15}" cy="${y + 11 + i * 15}" r="5" fill="#9aa5a0" stroke="#4b5652"/><circle data-term="${id}" cx="${x + 15}" cy="${y + 11 + i * 15}" r="2" fill="#4b5652"/>`).join('') + T(x - 7, y + ids.length * 7.5 + 3, lab, { s: 7.5, r: -90 });
   }
   const res = (x, y) => `<path d="M${x - 12} ${y}H${x + 20}" stroke="#bfbfbf"/><rect x="${x - 6}" y="${y - 3}" width="16" height="6" rx="2" fill="#d6b98c"/><path d="M${x - 2} ${y - 3}v6M${x + 2} ${y - 3}v6M${x + 6} ${y - 3}v6" stroke="#7a3b1b" stroke-width="1.2"/>`;
-  const slide = (k, x, y, lab, addr) => `<g data-sw="${k}" role="switch" tabindex="0" aria-label="${lab}" style="cursor:pointer"><rect x="${x - 10}" y="${y - 22}" width="20" height="44" rx="3" fill="#1d4ed8" stroke="#0b1f5c"/><rect class="knob" x="${x - 7}" y="${y - 19}" width="14" height="16" rx="2" fill="#f1f5f9"/></g>` + T(x + 16, y - 26, lab, { s: 8, a: 'start' }) + T(x + 16, y + 4, '%' + addr, { s: 8, a: 'start', c: '#bfe8c9' }) + `<text data-swt="${k}" x="${x + 16}" y="${y + 16}" font-size="8" fill="${SILK}" font-family="${MONO}">OFF</text>`;
+  const slide = (k, x, y, lab, addr) => `<g data-sw="${k}" role="switch" tabindex="0" aria-label="${lab}" style="cursor:pointer"><rect x="${x - 10}" y="${y - 22}" width="20" height="44" rx="3" fill="#0f172a" stroke="#000"/><rect class="knob" x="${x - 7}" y="${y - 19}" width="14" height="16" rx="2" fill="#f1f5f9"/></g>` + T(x + 16, y - 26, lab, { s: 8, a: 'start' }) + T(x + 16, y + 4, '%' + addr, { s: 8, a: 'start', c: '#c7dbf5' }) + `<text data-swt="${k}" x="${x + 16}" y="${y + 16}" font-size="8" fill="${SILK}" font-family="${MONO}">OFF</text>`;
   // PCB press silk
   const RX = 470, RT = 96, RB0 = 170, RTRAV = 70;
   function pcbSVG() {
     const I8 = [0, 1, 2, 3, 4, 5, 6, 7].map(i => 'I0.' + i), Q8 = [0, 1, 2, 3, 4, 5, 6, 7].map(i => 'Q0.' + i);
-    return `<svg viewBox="0 0 680 600" role="img" aria-label="Hydraulic press board (green PCB)">
+    return `<svg viewBox="0 0 680 600" role="img" aria-label="Hydraulic press board (blue PCB)">
 <defs><filter id="pglow" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="3.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-<linearGradient id="pgreenpcb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1f8a44"/><stop offset="1" stop-color="#0f5a2b"/></linearGradient></defs>
-<rect x="2" y="2" width="676" height="596" rx="8" fill="url(#pgreenpcb)" stroke="#062712" stroke-width="2"/>
-<path d="M120 60C220 90 300 200 290 360M300 40V420M620 120V440" stroke="#167536" stroke-width="6" fill="none" opacity=".7"/>
+<linearGradient id="pgreenpcb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1f5fae"/><stop offset="1" stop-color="#0f3a72"/></linearGradient></defs>
+<rect x="2" y="2" width="676" height="596" rx="8" fill="url(#pgreenpcb)" stroke="#071c38" stroke-width="2"/>
+<path d="M120 60C220 90 300 200 290 360M300 40V420M620 120V440" stroke="#2a6cc0" stroke-width="6" fill="none" opacity=".7"/>
 ${[[662, 18], [130, 70], [662, 582], [18, 582], [236, 380]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="9" fill="#d9d4cf" stroke="#8a7f78"/><circle cx="${x}" cy="${y}" r="4.5" fill="#6a605a"/>`).join('')}
 <circle cx="34" cy="26" r="8" fill="#aaa" stroke="#555"/><circle cx="56" cy="26" r="8" fill="#aaa" stroke="#555"/><circle cx="46" cy="44" r="7" fill="#aaa" stroke="#555"/>${T(100, 30, '24V IN', { s: 9 })}
 <rect x="150" y="16" width="80" height="20" rx="2" fill="#e0322c" stroke="#5a0d0b"/>${T(190, 30, 'FU1 1A', { s: 8, c: '#fff' })}
@@ -744,7 +744,7 @@ ${[[662, 18], [130, 70], [662, 582], [18, 582], [236, 380]].map(([x, y]) => `<ci
 ${term(30, 176, I8, 'J2 INPUTS')}${[0, 1, 2, 3, 4, 5, 6, 7].map(i => T(66, 190 + i * 15, 'I0.' + i, { s: 8.5, a: 'start' })).join('')}${[0,1,2,3,4,5,6,7].map(i => res(110, 187 + i * 15) + T(140, 190 + i * 15, 'R' + (i + 1), { s: 7, a: 'start' })).join('')}
 ${term(30, 320, Q8, 'J3 OUTPUTS')}${[0, 1, 2, 3, 4, 5, 6, 7].map(i => T(66, 334 + i * 15, 'Q0.' + i, { s: 8.5, a: 'start' })).join('')}${[0, 1, 2, 3, 4, 5, 6].map(i => res(110, 331 + i * 15) + T(140, 334 + i * 15, 'R' + (i + 9), { s: 7, a: 'start' })).join('')}
 <path d="M${RX - 80} 76H${RX + 80}V88H${RX - 80}Z M${RX - 80} 280H${RX + 80}V292H${RX - 80}Z M${RX - 74} 88V280M${RX + 74} 88V280" fill="none" stroke="${SILK}" stroke-width="2.2"/>
-<rect x="${RX - 22}" y="88" width="44" height="${RT - 88 + 10}" fill="#0d4a23" stroke="${SILK}" stroke-width="2"/>${T(RX, 102, 'RAM', { s: 8 })}
+<rect x="${RX - 22}" y="88" width="44" height="${RT - 88 + 10}" fill="#0b2a55" stroke="${SILK}" stroke-width="2"/>${T(RX, 102, 'RAM', { s: 8 })}
 <path id="pRodP" d="M${RX} ${RT + 10}V${RB0}" stroke="${SILK}" stroke-width="5"/><g id="pRamP"><rect x="${RX - 34}" y="${RB0}" width="68" height="12" fill="${SILK}" opacity=".8"/></g>
 <rect x="${RX - 40}" y="262" width="80" height="18" fill="none" stroke="${SILK}" stroke-width="2"/>${T(RX, 275, 'PART', { s: 8 })}
 <g id="pGuardP"><rect x="${RX - 70}" y="160" width="10" height="114" fill="none" stroke="${SILK}" stroke-width="2" stroke-dasharray="5 3"/>${T(RX - 88, 220, 'GUARD', { s: 8, r: -90 })}</g>
@@ -755,10 +755,10 @@ ${slide('guard', 268, 340, 'SW1 GUARD DOWN', 'I0.3')}${slide('press', 268, 412, 
 ${led('Q0.0', 612, 396, 'PUMP', 'green')}
 <rect x="236" y="458" width="428" height="130" rx="3" fill="none" stroke="${SILK}" stroke-width="1.2"/>
 ${led('Q0.5', 262, 486, 'LOW', 'amber')}${led('Q0.6', 302, 486, 'NORMAL', 'green')}${T(282, 518, 'PRESSURE', { s: 7.5 })}
-${['I0.0', 'I0.1'].map((a, i) => T(262 + i * 52, 530, '%' + a, { s: 7.5, c: '#bfe8c9' })).join('')}
+${['I0.0', 'I0.1'].map((a, i) => T(262 + i * 52, 530, '%' + a, { s: 7.5, c: '#c7dbf5' })).join('')}
 ${btn('I0.0', 262, 552, 'START', { col: '#16a34a', dark: '#14532d' })}${btn('I0.1', 314, 552, 'STOP', { col: '#dc2626', dark: '#5a0d0b' })}
-${T(394, 484, '%I0.6', { s: 7.5, c: '#bfe8c9' })}${btn('I0.6', 394, 512, 'FOOT SW', { col: '#475569', dark: '#1e293b', w: 40 })}
-${estopG(488, 512, 20, { lab: 'E-STOP' })}${T(488, 570, 'aux NC → %I0.7', { s: 7.5, c: '#bfe8c9' })}
+${T(394, 484, '%I0.6', { s: 7.5, c: '#c7dbf5' })}${btn('I0.6', 394, 512, 'FOOT SW', { col: '#475569', dark: '#1e293b', w: 40 })}
+${estopG(488, 512, 20, { lab: 'E-STOP' })}${T(488, 570, 'aux NC → %I0.7', { s: 7.5, c: '#c7dbf5' })}
 <g transform="translate(600 520)"><circle r="34" fill="#f8fafc" stroke="#64748b" stroke-width="3"/>${[0, 1, 2, 3, 4].map(i => { const a = (-210 + i * 60) * Math.PI / 180; return `<path d="M${(26 * Math.cos(a)).toFixed(1)} ${(26 * Math.sin(a)).toFixed(1)}L${(31 * Math.cos(a)).toFixed(1)} ${(31 * Math.sin(a)).toFixed(1)}" stroke="#334155" stroke-width="2"/>`; }).join('')}<path id="pNeedleP" d="M0 0L-22 0" stroke="#dc2626" stroke-width="3"/><circle r="4" fill="#334155"/></g>${T(600, 572, 'PRESSURE', { s: 8 })}
 </svg>`;
   }
