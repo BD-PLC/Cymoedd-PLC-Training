@@ -800,9 +800,9 @@ ${['RL1', 'RL2'].map((l, i) => `<rect data-relay="Q0.${i ? 4 : 0}" x="120" y="${
 ${led('Q0.0', 262, 410, 'Mixing', 'red', { s: 10 })}<rect x="300" y="396" width="40" height="40" rx="2" fill="#24a35a" stroke="#0f4f2a"/><circle cx="320" cy="408" r="4" fill="#8f9a95"/><circle cx="320" cy="424" r="4" fill="#8f9a95"/>${T(350, 420, 'MIX', { s: 8, a: 'start' })}
 <rect x="30" y="500" width="30" height="36" rx="3" fill="#1f7a3a" stroke="#0d3d1b"/><circle cx="45" cy="511" r="5" fill="#9aa5a0"/><circle cx="45" cy="526" r="5" fill="#9aa5a0"/>${T(68, 514, 'GND/24V', { s: 8, a: 'start' })}${T(68, 529, 'To PLC', { s: 8, a: 'start' })}
 <rect x="244" y="452" width="420" height="136" rx="3" fill="none" stroke="${SILK}" stroke-width="1.2"/>
-${btn('I0.0', 286, 510, 'START')}${btn('I0.1', 356, 510, 'STOP')}${btn('I0.2', 426, 510, 'RESET')}${T(356, 576, '%I0.0 · %I0.1 · %I0.2 (all NO)', { s: 7.5, c: '#f3c9c2' })}
+${btn('I0.0', 286, 510, 'START', { col: '#16a34a', dark: '#14532d' })}${btn('I0.1', 356, 510, 'STOP', { col: '#dc2626', dark: '#5a0d0b' })}${btn('I0.2', 426, 510, 'RESET', { col: '#2563eb', dark: '#1e3a8a' })}${T(356, 576, '%I0.0 · %I0.1 · %I0.2 (all NO)', { s: 7.5, c: '#f3c9c2' })}
 ${led('Q0.1', 492, 500, 'END', 'red', { s: 10 })}
-<g id="sSndP"><circle cx="596" cy="518" r="46" fill="#7f1d1d"/><circle cx="596" cy="518" r="42" fill="#dc2626" stroke="#450a0a" stroke-width="2"/><circle cx="596" cy="518" r="8" fill="#450a0a"/></g>
+<g id="sSndP"><circle cx="596" cy="518" r="46" fill="#0b0b0b"/><circle cx="596" cy="518" r="42" fill="#1f1f1f" stroke="#000" stroke-width="2"/><circle cx="596" cy="518" r="30" fill="none" stroke="#2e2e2e" stroke-width="2"/><circle cx="596" cy="518" r="8" fill="#000"/><circle cx="584" cy="506" r="6" fill="#fff" opacity=".12"/></g>
 <path id="sWaveP" d="M650 498q10 20 0 40M660 488q16 30 0 60" stroke="#ffb000" stroke-width="3" fill="none" opacity="0"/>
 ${T(596, 582, 'Sounder · %Q0.4', { s: 9 })}
 </svg>`;
@@ -849,8 +849,8 @@ ${[['S1', MS.S1, 'full', 'I0.3', 'Float Full'], ['S2', MS.S2, 'empty', 'I0.4', '
 <g transform="translate(${CX} ${BOT + 52})"><rect x="-34" y="-18" width="68" height="36" rx="6" fill="#334155"/><circle r="12" fill="#1f2937"/><g id="sMotT"><path d="M0 -10V10M-10 0H10" stroke="#e5e7eb" stroke-width="2"/></g></g>${T(CX, BOT + 86, 'Mixer motor · %Q0.0', { s: 10, c: '#1f2937' })}
 <rect x="500" y="130" width="164" height="300" rx="10" fill="#fff" stroke="#cbd5e1"/>${T(582, 152, 'Panel', { s: 12, c: '#334155', f: SANS, w: 600 })}
 ${[['Q0.3', 'Filling', 'amber', 180], ['Q0.0', 'Mixing', 'red', 214], ['Q0.2', 'Draining', 'amber', 248], ['Q0.1', 'END', 'red', 282]].map(([a, l, c, y]) => led(a, 526, y, '', c, { r: 10, ring: '#334155', ac: '#64748b' }) + T(546, y + 4, l, { s: 11, a: 'start', c: '#1f2937', f: SANS })).join('')}
-<g transform="translate(624 230)"><circle id="sSndT" r="22" fill="#7f1d1d" stroke="#450a0a" stroke-width="2"/><path id="sWaveT" d="M28 -12q8 12 0 24M36 -20q14 20 0 40" stroke="#f59e0b" stroke-width="3" fill="none" opacity="0"/></g>${T(624, 270, 'Sounder', { s: 9, c: '#1f2937' })}
-${btn('I0.0', 534, 340, 'START', { col: '#16a34a', dark: '#14532d', round: true, w: 34, c: '#1f2937' })}${btn('I0.1', 582, 340, 'STOP', { col: '#dc2626', dark: '#7f1d1d', round: true, w: 34, c: '#1f2937' })}${btn('I0.2', 630, 340, 'RESET', { col: '#e2e8f0', dark: '#475569', round: true, w: 34, c: '#1f2937' })}
+<g transform="translate(624 230)"><circle id="sSndT" r="22" fill="#1a1a1a" stroke="#000" stroke-width="2"/><path id="sWaveT" d="M28 -12q8 12 0 24M36 -20q14 20 0 40" stroke="#f59e0b" stroke-width="3" fill="none" opacity="0"/></g>${T(624, 270, 'Sounder', { s: 9, c: '#1f2937' })}
+${btn('I0.0', 534, 340, 'START', { col: '#16a34a', dark: '#14532d', round: true, w: 34, c: '#1f2937' })}${btn('I0.1', 582, 340, 'STOP', { col: '#dc2626', dark: '#7f1d1d', round: true, w: 34, c: '#1f2937' })}${btn('I0.2', 630, 340, 'RESET', { col: '#2563eb', dark: '#1e3a8a', round: true, w: 34, c: '#1f2937' })}
 <text id="sLvlT" x="582" y="412" font-size="11" fill="#334155" text-anchor="middle" font-family="${MONO}">Level 0 %</text>
 </svg>`;
   }
@@ -878,7 +878,7 @@ ${btn('I0.0', 534, 340, 'START', { col: '#16a34a', dark: '#14532d', round: true,
       $('sPour').setAttribute('opacity', plant.fill && !plant.manual ? '.9' : '0'); $('sPour').setAttribute('stroke-dashoffset', (-flow).toFixed(1));
       $('sPour').setAttribute('d', `M${CX + 40} ${TOP - 8}V${y.toFixed(1)}`);
       [['sV1t', 'sV1sol', plant.fill], ['sV2t', 'sV2sol', plant.drain]].forEach(([t, s, o]) => { $(t).setAttribute('d', o ? 'M0 -12V12' : 'M-12 0H12'); $(s).setAttribute('fill', o ? '#fde047' : '#334155'); });
-      $('sSndT').setAttribute('fill', plant.snd ? '#ef4444' : '#7f1d1d'); $('sWaveT').setAttribute('opacity', plant.snd ? (beat % 1 < 0.5 ? '1' : '.4') : '0');
+      $('sSndT').setAttribute('fill', plant.snd ? '#3a3a3a' : '#1a1a1a'); $('sWaveT').setAttribute('opacity', plant.snd ? (beat % 1 < 0.5 ? '1' : '.4') : '0');
       document.querySelectorAll('[data-fl]').forEach(g => { const k = g.dataset.fl, Ls = k === 'full' ? MS.S1 : MS.S2; const lifted = plant.manual ? (k === 'full' ? full : !empty) : L >= Ls; g.setAttribute('transform', lifted ? 'translate(0 -6)' : 'translate(0 6)'); });
       $('sLvlT').textContent = plant.manual ? 'Floats set by hand' : 'Level ' + Math.round(L * 100) + ' %';
     }
