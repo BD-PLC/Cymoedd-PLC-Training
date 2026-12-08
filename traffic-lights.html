@@ -463,7 +463,7 @@ const SCENARIOS = [
     brief: `<p>Program the North/South lights as a <b>state sequence</b>. Use one memory bit per state and step to the next state each time the Crossing Button (I0.0) is pressed — for this task only, the button is a "next state" button.</p>
 <ul><li>M0.0 = Red, M0.1 = Red + Amber, M0.2 = Green, M0.3 = Amber</li>
 <li>Only one state bit may be on at a time; after Amber it returns to Red.</li>
-<li>Use FirstScan (%M1.0) to set the Red state when the PLC starts.</li>
+<li>When <b>no state bit is on</b> (at power-up), set the Red state: NC contacts of M0.0, M0.1, M0.2 and M0.3 in series → Set M0.0.</li>
 <li>Drive the lights from the state bits, not from the button.</li></ul>
 <p class="hint">Hint: if one press jumps through several states, think about edge detection and the order the networks are scanned.</p>`,
     seq: [['Red', 'Q0.0'], ['Red + Amber', 'Q0.0 + Q0.1'], ['Green', 'Q0.2'], ['Amber', 'Q0.1']],
@@ -639,7 +639,7 @@ const TON = (i, pt) => ({ type: 'TON', inst: 'IEC_Timer_' + i + '_DB', pt });
 function modelTL1() {
   const tr = (from, to) => net([S1(NO(from)), S1(NO('M2.0'))], [coil('S', to), coil('R', from), coil('R', 'M2.0')]);
   return { networks: [
-    net([S1(NO('M1.0'))], [coil('S', 'M0.0')], null, 'Start in Red'),
+    net(['M0.0', 'M0.1', 'M0.2', 'M0.3'].map(m => S1(NCc(m))), [coil('S', 'M0.0')], null, 'No state on (power-up): start in Red'),
     net([S1(P('I0.0'))], [coil('=', 'M2.0')], null, 'One-scan pulse per press'),
     tr('M0.0', 'M0.1'), tr('M0.1', 'M0.2'), tr('M0.2', 'M0.3'), tr('M0.3', 'M0.0'),
     net([G([NO('M0.0')], [NO('M0.1')])], [coil('=', 'Q0.0')], null, 'Red'),
@@ -662,7 +662,7 @@ function modelTL3() {
 function modelTL4() {
   const st = (i, from, to, pt) => net([S1(NO(from))], [coil('S', to), coil('R', from)], TON(i, pt));
   return { networks: [
-    net([S1(NO('M1.0'))], [coil('S', 'M0.0')], null, 'Start on Green'),
+    net(['M0.0', 'M0.1', 'M0.2', 'M0.3', 'M0.4', 'M0.5'].map(m => S1(NCc(m))), [coil('S', 'M0.0')], null, 'No state on (power-up): start on Green'),
     net([S1(P('I0.0'))], [coil('S', 'M2.0')], null, 'Latch request'),
     net([S1(NO('M0.0')), S1(NO('M2.0')), S1(NO('IEC_Timer_5_DB.Q'))], [coil('S', 'M0.1'), coil('R', 'M0.0'), coil('R', 'M2.0')], null, 'Serve request'),
     net([S1(NO('M0.0'))], [], TON(5, 'T#10S'), 'Minimum green'),

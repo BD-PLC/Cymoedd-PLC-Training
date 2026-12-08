@@ -630,7 +630,8 @@ const SCENARIOS = [
 <li><b>S2</b>: choose direction from I0.5 / I0.4.</li>
 <li><b>S3 Up</b> (Q0.0) until I0.4, or <b>S4 Down</b> (Q0.1) until I0.5.</li>
 <li><b>S5 Open door</b>: Q0.2 until I1.0. <b>S6 Hold</b>: keep the doors open for <b>${EL.HOLD} s</b> (TON), then back to S0.</li>
-<li>Calls during the sequence are ignored. Use FirstScan (M1.0) to set S0.</li></ul>
+<li>Calls during the sequence are ignored.</li>
+<li><b>Start-up:</b> when <b>no step bit is on</b> (at power-up), set S0. Put an NC contact of every step bit, S0 to S6, in series, then Set S0.</li></ul>
 <p class="hint">Each transition rung: <i>this step AND condition</i> → Set next step, Reset this step. Then drive the outputs from the step bits in separate rungs.</p>`,
     seq: SFC_SEQ,
     tests: (p, b) => fullTests(p, b, { obs: true })
@@ -693,7 +694,7 @@ function modelEL3() {
 }
 function sfcModel(full) {
   return { networks: [
-    net([S1(NO('M1.0'))], [coil('S', 'M0.0')], null, 'Start-up: go to S0 Wait'),
+    net(['M0.0', 'M0.1', 'M0.2', 'M0.3', 'M0.4', 'M0.5', 'M0.6'].map(m => S1(NCc(m))), [coil('S', 'M0.0')], null, 'Start-up: no step active (e.g. at power-up) → go to S0 Wait'),
     net([S1(NO('M0.0')), VALID()], [coil('R', 'M0.0'), coil('S', 'M0.1')], null, 'S0 → S1: a valid call (Level 2 / Level 1 / Internal)'),
     net([S1(NO('M0.1')), S1(NO('I0.7'))], [coil('R', 'M0.1'), coil('S', 'M0.2')], null, 'S1 → S2: doors closed'),
     net([S1(NO('M0.2')), S1(NO('I0.5'))], [coil('R', 'M0.2'), coil('S', 'M0.3')], null, 'S2 → S3: at Level 1, go up'),
