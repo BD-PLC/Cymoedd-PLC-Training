@@ -1,0 +1,1473 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mixing Silo · PLC Trainer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a workshop tool — calm, technical, exact, like TIA Portal on a good day.
+   IDEA: the student's bench: TIA program editor on the left, the college's own PCB trainer on the right.
+   PICTURE: the live ladder editor plus the green Traffic Light Simulator board, lit by the student's program.
+   COLOUR and TYPE: Siemens petrol teal on clean white/slate; PCB green + silkscreen yellow; IBM Plex Sans + Plex Mono for addresses.
+   LAYOUT: task brief | editor | board + CPU status; stacks board, task, editor on phones. */
+:root{color-scheme:light dark;
+--bg:light-dark(#eef2f3,#0d1a1f);--panel:light-dark(#ffffff,#13252c);--ink:light-dark(#0b2530,#e3eef0);--mute:light-dark(#5a6f76,#8ea6ad);
+--line:light-dark(#d5dfe2,#24414a);--teal:light-dark(#00838a,#2cc3c3);--tealbg:light-dark(#e0f3f3,#103a3d);
+--flow:#16a34a;--noflow:light-dark(#3b6fd1,#6f9bf0);--wire:light-dark(#22343a,#c4d4d8);--bad:light-dark(#c0262d,#ff6b6b);--good:light-dark(#15803d,#4ade80);
+--pcb:#17602a;--silk:#f1df63}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+button,select,input{font:inherit;color:inherit}
+.mono{font-family:"IBM Plex Mono",ui-monospace,monospace}
+header{background:var(--panel);border-bottom:1px solid var(--line);padding:10px max(2vw,12px);display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+header h1{font-size:19px;margin:0;font-weight:700;letter-spacing:-.01em;white-space:nowrap}
+header h1 span{color:var(--teal)}
+.tabs{display:flex;gap:6px;overflow-x:auto;flex:1;padding:2px}
+.tab{flex:none;border:1px solid var(--line);background:transparent;border-radius:8px;padding:6px 11px;cursor:pointer;min-height:40px;text-align:left;line-height:1.2}
+.tab b{display:block;font-size:13px}.tab small{font-size:12px;color:var(--mute)}
+.tab[aria-selected=true]{background:var(--teal);border-color:var(--teal);color:#fff}.tab[aria-selected=true] small{color:#e6fbfb}
+.tab.done b::after{content:" ✓";color:var(--good)}.tab[aria-selected=true].done b::after{color:#fff}
+main{display:grid;grid-template-columns:300px minmax(0,1fr) 410px;gap:14px;padding:14px max(2vw,12px);align-items:start}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+.col{display:grid;gap:14px}
+h2{font-size:20px;line-height:1.15;margin:0 0 8px}h3{font-size:15px;margin:14px 0 6px}
+.brief p,.brief li{font-size:14.5px}.brief ul{padding-left:18px;margin:6px 0}.hint{color:var(--mute);font-size:13.5px}
+table.seq{width:100%;border-collapse:collapse;font-size:13.5px}.seq td{border-top:1px solid var(--line);padding:5px 4px}.seq td+td{text-align:right;white-space:nowrap;color:var(--mute)}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:8px 12px;cursor:pointer;min-height:40px;white-space:nowrap}
+.btn:hover{border-color:var(--teal)}.btn:focus-visible,.tab:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--teal);outline-offset:1px}
+.btn.pri{background:var(--teal);border-color:var(--teal);color:#fff;font-weight:600}
+.btn.run{background:var(--flow);border-color:var(--flow);color:#fff;font-weight:600}.btn.stop{background:var(--bad);border-color:var(--bad);color:#fff;font-weight:600}
+.btn.sm{min-height:32px;padding:4px 9px;font-size:13px}
+select,input[type=text]{border:1px solid var(--line);background:var(--panel);border-radius:7px;padding:6px 8px;min-height:38px;font-size:16px}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;position:sticky;top:0;z-index:5;background:var(--bg);padding:6px 0 10px}
+.toolbar .sp{flex:1}
+.errs{border:1px solid var(--bad);color:var(--bad);border-radius:10px;padding:10px 14px;margin-bottom:12px;font-size:14px}.errs ul{margin:4px 0 0;padding-left:18px}
+.net{background:var(--panel);border:1px solid var(--line);border-radius:10px;margin-bottom:12px;overflow:hidden}
+.nethead{display:flex;gap:8px;align-items:center;padding:6px 10px;background:light-dark(#e9eff1,#183039);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.nethead b{font-size:14px;white-space:nowrap}.nethead input{flex:1;min-height:32px;font-size:14px;padding:3px 8px;min-width:120px}
+.nethead select{min-height:32px;font-size:13px;padding:2px 6px}
+.ladder{overflow-x:auto}.ladder svg{display:block}
+svg .el{cursor:pointer}svg .el:hover .hit{fill:var(--tealbg)}svg .el.sel .hit{fill:var(--tealbg);stroke:var(--teal)}
+svg .slot{cursor:pointer}svg .slot circle{fill:var(--panel);stroke:var(--teal)}svg .slot:hover circle{fill:var(--teal)}svg .slot:hover path{stroke:#fff}
+.empty{border:2px dashed var(--line);border-radius:12px;padding:30px;text-align:center;color:var(--mute)}
+#pop{position:absolute;z-index:50;width:300px;background:var(--panel);border:1px solid var(--teal);border-radius:12px;box-shadow:0 12px 40px rgb(0 0 0 / .22);padding:14px;display:none}
+#pop label{display:block;font-size:12.5px;color:var(--mute);margin:8px 0 3px}#pop select,#pop input{width:100%}
+#pop .row{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.seg{display:flex;gap:4px;flex-wrap:wrap}.seg button{flex:1;min-width:44px;min-height:36px;border:1px solid var(--line);background:var(--panel);border-radius:7px;cursor:pointer;font-size:13px}
+.seg button[aria-pressed=true]{background:var(--teal);color:#fff;border-color:var(--teal)}
+.res{list-style:none;padding:0;margin:8px 0 0;font-size:14px}.res li{padding:7px 0;border-top:1px solid var(--line);display:grid;grid-template-columns:22px minmax(0,1fr);gap:4px}
+.res .ok{color:var(--good);font-weight:700}.res .no{color:var(--bad);font-weight:700}.res .op{color:var(--mute)}.res small{display:block;color:var(--mute)}
+.verdict{font-weight:600;margin-top:10px;padding:10px 12px;border-radius:8px}.verdict.pass{background:light-dark(#dcfce7,#0f3a22);color:var(--good)}.verdict.fail{background:light-dark(#fee2e2,#43161a);color:var(--bad)}
+.board svg{width:100%;height:auto;display:block;border-radius:10px;touch-action:none}
+.cpu{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:13.5px;align-items:center}
+.leds{display:flex;gap:4px;flex-wrap:wrap}.led{width:20px;height:20px;border-radius:4px;background:light-dark(#d9e2e4,#203840);font:10px/20px "IBM Plex Mono",monospace;text-align:center;color:var(--mute)}
+.led.on{background:#22c55e;color:#04230f}.led.run{background:#22c55e}.led.stopc{background:#f59e0b}
+.watch{width:100%;border-collapse:collapse;font-size:13px}.watch td,.watch th{padding:4px;border-top:1px solid var(--line);text-align:left}.watch td:last-child,.watch th:last-child{text-align:right}
+.tags{width:100%;border-collapse:collapse;font-size:13px}.tags td{padding:3px 4px;border-top:1px solid var(--line)}.tags td:first-child{color:var(--teal);white-space:nowrap}
+.fig{position:relative;height:0;overflow:hidden}.chart svg{width:100%;display:block}
+.small{font-size:13px;color:var(--mute)}
+details summary{cursor:pointer;font-weight:600;font-size:14px}
+main.wide #boardCol{grid-column:2/4;grid-row:1;grid-template-columns:minmax(0,1fr) 290px;align-items:start}main.wide #boardCard{grid-row:1/4}main.wide #edCol{grid-column:2/4;grid-row:2}main.wide #taskCol{grid-row:1/3}
+@media(max-width:1360px){main.wide #boardCol{grid-column:1/-1;grid-row:2}main.wide #edCol{grid-column:1/-1;grid-row:3}main.wide #taskCol{grid-column:1/-1;grid-row:1}}
+@media(max-width:1360px){main{grid-template-columns:minmax(0,1fr) 360px}#taskCol{grid-column:1/-1;grid-row:1}#taskCol{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+@media(max-width:860px){main.wide #boardCol{grid-template-columns:minmax(0,1fr);grid-row:1}main.wide #boardCard{grid-row:auto}main.wide #taskCol{grid-row:2}main.wide #edCol{grid-row:3}main{grid-template-columns:minmax(0,1fr)}#taskCol{grid-template-columns:minmax(0,1fr);grid-row:2}#boardCol{grid-row:1}#edCol{grid-row:3}header h1{font-size:17px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <a class="btn sm" href="index.html" style="text-decoration:none;display:inline-flex;align-items:center">← All boards</a>
+  <h1>Mixing Silo <span>· S7-1200 ladder trainer</span></h1>
+  <nav class="tabs" id="tabs" role="tablist"></nav>
+</header>
+<main>
+  <section class="col" id="taskCol">
+    <div class="card brief" id="brief"></div>
+    <div class="card" id="checkCard">
+      <h2>Check your program</h2>
+      <p class="small">Runs your program on a fresh PLC at high speed and tests it against the specification.</p>
+      <button class="btn pri" id="checkBtn">Check my program</button>
+      <div id="results"></div>
+    </div>
+  </section>
+  <section id="edCol">
+    <div class="toolbar">
+      <button class="btn run" id="runBtn">▶ Run</button>
+      <button class="btn" id="restartBtn" title="Cold restart: clears memory, timers and counters">Restart</button>
+      <select id="speed" aria-label="Simulation speed"><option value="1">Speed ×1</option><option value="2">×2</option><option value="5">×5</option></select>
+      <span class="sp"></span>
+      <button class="btn" id="undoBtn">Undo</button>
+      <select id="copyFrom" aria-label="Start from another program"></select>
+      <button class="btn" id="clearBtn">Clear</button>
+      <button class="btn pri" id="addNet">+ Network</button>
+    </div>
+    <div id="errs"></div>
+    <div id="nets"></div>
+  </section>
+  <section class="col" id="boardCol">
+    <div class="card board" id="boardCard"></div>
+    <div class="card">
+      <div class="cpu">
+        <span>CPU 1215C</span><span><span class="led" id="runLed" style="display:inline-block;vertical-align:middle;width:44px;font-weight:600"></span></span>
+        <span>DI a</span><div class="leds" id="diLeds"></div>
+        <span>DQ a</span><div class="leds" id="dqLeds"></div>
+        <span>Scans</span><span class="mono" id="scanCount">0</span>
+        <span>Cycle</span><span class="mono">10 ms (simulated)</span>
+      </div>
+      <div id="watchBox"></div>
+    </div>
+    <div class="card">
+      <details><summary>Tag table</summary><table class="tags mono" id="tagTable"></table>
+      <p class="small">%M1.0–%M1.3 are the CPU system memory byte (FirstScan, AlwaysTRUE, AlwaysFALSE) and are read-only.</p></details>
+    </div>
+  </section>
+</main>
+<div id="pop" role="dialog" aria-label="Edit instruction"></div>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const LED_HEX = { red: '#ff3b30', amber: '#ffb000', green: '#2bd96b' };
+function ledColors(c) { return { red: ['#ff3b30', '#4a1512'], amber: ['#ffb000', '#4a3510'], green: ['#2bd96b', '#123d22'] }[c]; }
+// ===== PLC ENGINE (S7-1200 style ladder) =====
+const DT = 10; // ms per simulated scan
+const SYS = { 'M1.0': 'FirstScan', 'M1.2': 'AlwaysTRUE', 'M1.3': 'AlwaysFALSE' };
+const BOX_KIND = { TON: 'T', TOF: 'T', TP: 'T', TONR: 'T', CTU: 'C', CTD: 'C', CTUD: 'C', NORM_X: 'X', SCALE_X: 'X' };
+const isWord = op => /^(IW|MD)\d+$/.test(op || '');
+const isValueOp = op => isMember(op) && /\.(ET|CV)$/.test(op) || isWord(op);
+const opType = op => /\.ET$/.test(op || '') ? 'Time' : /^MD/.test(op || '') ? 'Real' : 'Int';
+const hasInst = b => b && (BOX_KIND[b.type] === 'T' || BOX_KIND[b.type] === 'C');
+
+function parseTime(s) {
+  if (s == null) return null;
+  s = String(s).trim().toUpperCase().replace(/_/g, '');
+  const m = s.match(/^T#(?:(\d+(?:\.\d+)?)D)?(?:(\d+(?:\.\d+)?)H)?(?:(\d+(?:\.\d+)?)M(?!S))?(?:(\d+(?:\.\d+)?)S)?(?:(\d+)MS)?$/);
+  if (!m || s === 'T#') return null;
+  const [, d, h, mi, se, ms] = m;
+  return Math.round((+d || 0) * 864e5 + (+h || 0) * 36e5 + (+mi || 0) * 6e4 + (+se || 0) * 1e3 + (+ms || 0));
+}
+function fmtTime(ms) {
+  ms = Math.max(0, Math.round(ms));
+  const s = Math.floor(ms / 1000), r = ms % 1000;
+  if (!s) return 'T#' + r + 'MS';
+  return 'T#' + s + 'S' + (r ? '_' + r + 'MS' : '');
+}
+function isBitAddr(op) { return /^[IQM]\d+\.[0-7]$/.test(op || ''); }
+function isMember(op) { return /^IEC_(Timer|Counter)_\d+_DB\.(Q|QU|QD|ET|CV)$/.test(op || ''); }
+function validBit(op) { return isBitAddr(op) || (isMember(op) && /\.(Q|QU|QD)$/.test(op)); }
+
+class PLC {
+  constructor(prog) {
+    this.prog = prog;
+    this.mem = {};          // bit image: 'I0.0' -> bool
+    this.words = {};        // IW (raw analogue) and MD (Real) values
+    this.inst = {};         // instance DBs
+    this.edge = new Map();  // edge memory per element
+    this.mon = new Map();   // monitoring data per element/coil/box
+    this.first = true; this.scans = 0; this.t = 0;
+    for (const n of prog.networks) if (hasInst(n.box)) this.inst[n.box.inst] = this.newInst(n.box);
+  }
+  newInst(b) {
+    return BOX_KIND[b.type] === 'T' ? { kind: 'T', Q: false, ET: 0, IN: false, run: false }
+      : { kind: 'C', QU: false, QD: false, CV: 0, pCU: false, pCD: false };
+  }
+  bit(op) {
+    if (!op) return false;
+    if (op === 'M1.0') return this.first;
+    if (op === 'M1.2') return true;
+    if (op === 'M1.3') return false;
+    if (isMember(op)) {
+      const [name, mb] = op.split('.');
+      const i = this.inst[name]; if (!i) return false;
+      if (mb === 'Q') return i.kind === 'T' ? i.Q : i.QU;
+      return !!i[mb];
+    }
+    return !!this.mem[op];
+  }
+  val(op, dtype) {
+    if (isMember(op)) {
+      const [name, mb] = op.split('.');
+      const i = this.inst[name]; if (!i) return 0;
+      return i[mb] | 0;
+    }
+    if (isWord(op)) return this.words[op] || 0;
+    if (dtype === 'Time') { const t = parseTime(op); return t == null ? 0 : t; }
+    if (dtype === 'Real') { const r = parseFloat(op); return isNaN(r) ? 0 : r; }
+    const n = parseInt(op, 10); return isNaN(n) ? 0 : n;
+  }
+  setBit(op, v) { if (isBitAddr(op) && !SYS[op] && op[0] !== 'I') this.mem[op] = !!v; }
+  contact(el) {
+    let c;
+    switch (el.t) {
+      case 'NO': c = this.bit(el.op); break;
+      case 'NC': c = !this.bit(el.op); break;
+      case 'P': case 'N': {
+        const v = this.bit(el.op), prev = !!this.edge.get(el);
+        this.edge.set(el, v);
+        c = el.t === 'P' ? (v && !prev) : (!v && prev); break;
+      }
+      case 'CMP': {
+        const dt = opType(el.a);
+        const a = this.val(el.a, dt), b = this.val(el.b, dt);
+        c = { '==': a === b, '<>': a !== b, '>=': a >= b, '<=': a <= b, '>': a > b, '<': a < b }[el.cmp];
+        break;
+      }
+      default: c = false;
+    }
+    return !!c;
+  }
+  runBox(b, IN, dt) {
+    if (BOX_KIND[b.type] === 'X') {
+      if (IN) {
+        const mn = parseFloat(b.min) || 0, mx = parseFloat(b.max) || 0, v = this.val(b.value, 'Real');
+        const out = b.type === 'NORM_X' ? (mx === mn ? 0 : (v - mn) / (mx - mn)) : v * (mx - mn) + mn;
+        if (/^MD\d+$/.test(b.out || '')) this.words[b.out] = out;
+      }
+      return IN;
+    }
+    const i = this.inst[b.inst] || (this.inst[b.inst] = this.newInst(b));
+    const PT = parseTime(b.pt) || 0, PV = parseInt(b.pv, 10) || 0;
+    switch (b.type) {
+      case 'TON':
+        if (IN) { i.ET = i.IN ? Math.min(PT, i.ET + dt) : 0; i.Q = i.ET >= PT; }
+        else { i.ET = 0; i.Q = false; }
+        break;
+      case 'TOF':
+        if (IN) { i.ET = 0; i.Q = true; i.run = false; }
+        else if (i.IN || i.run) { i.run = true; i.ET = i.IN ? 0 : Math.min(PT, i.ET + dt); if (i.ET >= PT) { i.Q = false; i.run = false; } }
+        break;
+      case 'TP':
+        if (i.run) { i.ET = Math.min(PT, i.ET + dt); if (i.ET >= PT) { i.run = false; i.Q = false; } }
+        else if (IN && !i.IN && !i.Q && (i.ET === 0 || i.ET >= PT)) { i.run = true; i.Q = PT > 0; i.ET = 0; }
+        if (!i.run && !IN && i.ET >= PT) i.ET = 0;
+        break;
+      case 'TONR':
+        if (this.bit(b.r)) { i.ET = 0; i.Q = false; }
+        else { if (IN && i.IN) i.ET = Math.min(PT, i.ET + dt); i.Q = i.ET >= PT; }
+        break;
+      case 'CTU':
+        if (this.bit(b.r)) i.CV = 0; else if (IN && !i.pCU && i.CV < 32767) i.CV++;
+        i.pCU = IN; i.QU = i.CV >= PV; break;
+      case 'CTD':
+        if (this.bit(b.ld)) i.CV = PV; else if (IN && !i.pCD && i.CV > -32768) i.CV--;
+        i.pCD = IN; i.QD = i.CV <= 0; break;
+      case 'CTUD': {
+        const cd = this.bit(b.cd);
+        if (this.bit(b.r)) i.CV = 0;
+        else if (this.bit(b.ld)) i.CV = PV;
+        else {
+          if (IN && !i.pCU && i.CV < 32767) i.CV++;
+          if (cd && !i.pCD && i.CV > -32768) i.CV--;
+        }
+        i.pCU = IN; i.pCD = cd; i.QU = i.CV >= PV; i.QD = i.CV <= 0; break;
+      }
+    }
+    i.IN = IN;
+    if (i.kind === 'T') return i.Q;
+    return b.type === 'CTD' ? i.QD : i.QU;
+  }
+  scan(inputs, dt = DT) {
+    for (const k in inputs) { if (/^IW/.test(k)) this.words[k] = inputs[k] | 0; else if (k[0] === 'I') this.mem[k] = !!inputs[k]; }
+    const mon = this.mon; mon.clear();
+    for (const n of this.prog.networks) {
+      let p = true;
+      for (const g of n.groups) {
+        const gin = p; let gout = false;
+        for (const br of g.branches) {
+          let q = gin;
+          for (const el of br) {
+            const c = this.contact(el); const inP = q; q = q && c;
+            mon.set(el, { in: inP, out: q, c });
+          }
+          mon.set(br, q); gout = gout || q;
+        }
+        mon.set(g, { in: gin, out: gout }); p = gout;
+      }
+      mon.set(n, p);
+      let cp = p;
+      if (n.box) { cp = this.runBox(n.box, p, dt); mon.set(n.box, { in: p, out: cp }); }
+      for (const c of n.coils) {
+        if (c.type === '=') this.setBit(c.op, cp);
+        else if (c.type === 'S' && cp) this.setBit(c.op, true);
+        else if (c.type === 'R' && cp) this.setBit(c.op, false);
+        mon.set(c, cp);
+      }
+    }
+    this.first = false; this.scans++; this.t += dt;
+    const out = {};
+    for (const k in this.mem) if (k[0] === 'Q') out[k] = this.mem[k];
+    return out;
+  }
+}
+
+// ===== Program helpers =====
+function allEls(prog) {
+  const r = [];
+  prog.networks.forEach(n => n.groups.forEach(g => g.branches.forEach(b => b.forEach(e => r.push(e)))));
+  return r;
+}
+function problems(prog, board) {
+  const errs = [];
+  const used = new Set(prog.networks.filter(n => hasInst(n.box)).map(n => n.box.inst));
+  prog.networks.forEach((n, ni) => {
+    const where = 'Network ' + (ni + 1);
+    if (!n.coils.length && !n.box) errs.push(where + ': rung has no output (coil or box).');
+    n.groups.forEach(g => g.branches.forEach(b => b.forEach(e => {
+      if (e.t === 'CMP') {
+        if (!isValueOp(e.a)) errs.push(where + ': comparator IN1 must be a timer ET, counter CV' + (board && board.analog ? ', %IW64 or a %MD value' : '') + '.');
+        else if (isMember(e.a) && !used.has(e.a.split('.')[0])) errs.push(where + ': ' + e.a + ' does not exist.');
+        const dt = opType(e.a);
+        if (dt === 'Real' && isNaN(parseFloat(e.b))) errs.push(where + ': comparator IN2 needs a number, e.g. 3.0.');
+        if (dt === 'Time' && parseTime(e.b) == null) errs.push(where + ': comparator IN2 needs a time like T#5S.');
+        if (dt === 'Int' && !/^-?\d+$/.test(String(e.b).trim())) errs.push(where + ': comparator IN2 needs a whole number.');
+      } else if (!validBit(e.op)) errs.push(where + ': a contact has no valid address.');
+      else if (isMember(e.op) && !used.has(e.op.split('.')[0])) errs.push(where + ': ' + e.op + ' does not exist.');
+    })));
+    n.coils.forEach(c => {
+      if (!isBitAddr(c.op)) errs.push(where + ': a coil has no valid address.');
+      else if (c.op[0] === 'I') errs.push(where + ': a coil cannot write to an input (' + c.op + ').');
+      else if (SYS[c.op]) errs.push(where + ': ' + c.op + ' is a system memory bit and is read-only.');
+    });
+    if (n.box) {
+      const b = n.box;
+      if (BOX_KIND[b.type] === 'T' && !parseTime(b.pt)) errs.push(where + ': ' + b.type + ' needs a preset time PT, e.g. T#5S.');
+      if (BOX_KIND[b.type] === 'C' && !/^\d+$/.test(String(b.pv).trim())) errs.push(where + ': ' + b.type + ' needs a preset value PV.');
+      if (BOX_KIND[b.type] === 'X') {
+        if (isNaN(parseFloat(b.min)) || isNaN(parseFloat(b.max))) errs.push(where + ': ' + b.type + ' needs MIN and MAX numbers.');
+        if (!isWord(b.value)) errs.push(where + ': ' + b.type + ' VALUE must be %IW64 or a %MD value.');
+        if (!/^MD\d+$/.test(b.out || '')) errs.push(where + ': ' + b.type + ' OUT must be a %MD (Real) address.');
+      }
+    }
+  });
+  const insts = prog.networks.filter(n => hasInst(n.box)).map(n => n.box.inst);
+  const dup = insts.filter((x, i) => insts.indexOf(x) !== i);
+  if (dup.length) errs.push('Instance ' + dup[0] + ' is used by more than one block — each timer/counter needs its own DB.');
+  return errs;
+}
+
+// ===== Test harness =====
+class Harness {
+  constructor(prog, board) {
+    this.plc = new PLC(prog); this.inp = {}; this.t = 0; this.trace = [];
+    for (const i of board.inputs) this.inp[i.addr] = !!i.nc;
+    this.plant = board.makePlant ? board.makePlant() : null;
+  }
+  set(a, v) { if (this.plant && this.plant.hand && a in this.plant.hand) this.plant.hand[a] = v; else this.inp[a] = v; }
+  run(ms) {
+    const n = Math.round(ms / DT);
+    for (let k = 0; k < n; k++) {
+      if (this.plant) this.plant.feed(this.inp);
+      const out = this.plc.scan(this.inp); this.t += DT;
+      if (this.plant) this.plant.step(DT / 1000, a => !!this.plc.mem[a]);
+      this.trace.push({ t: this.t, q: { ...out }, i: { ...this.inp } });
+    }
+  }
+  q(a) { return !!this.plc.mem[a]; }
+  pat(addrs) { return addrs.map(a => this.q(a) ? 1 : 0).join(''); }
+  press(a, ms = 300) { this.set(a, true); this.run(ms); this.set(a, false); }
+}
+function patAt(rec, addrs) { return addrs.map(a => rec.q[a] ? 1 : 0).join(''); }
+function segments(trace, addrs, from = 0, to = Infinity) {
+  const segs = [];
+  for (const r of trace) {
+    if (r.t <= from || r.t > to) continue;
+    const p = patAt(r, addrs), last = segs[segs.length - 1];
+    if (last && last.p === p) last.end = r.t; else segs.push({ p, start: r.t - DT, end: r.t });
+  }
+  // remove single-scan glitches (< 60 ms) then re-merge
+  const clean = [];
+  for (const s of segs) {
+    if (s.end - s.start < 60 && clean.length) { clean[clean.length - 1].end = s.end; continue; }
+    const last = clean[clean.length - 1];
+    if (last && last.p === s.p) last.end = s.end; else clean.push({ ...s });
+  }
+  clean.forEach(s => s.d = (s.end - s.start) / 1000);
+  return clean;
+}
+const sec = x => (Math.round(x * 10) / 10) + ' s';
+function checkCycle(segs, cycle, names, minSegs, tol = 0.3, startIdx = 0) {
+  const nm = p => names[p] || ('outputs ' + p);
+  if (!segs.length) return 'Nothing happened on the outputs.';
+  for (let i = 0; i < segs.length; i++) {
+    const s = segs[i], e = cycle[(startIdx + i) % cycle.length], last = i === segs.length - 1;
+    if (s.p !== e.p) return i === 0 ? ('Expected ' + nm(e.p) + ' to start with, but saw ' + nm(s.p) + '.')
+      : ('After ' + nm(segs[i - 1].p) + ' expected ' + nm(e.p) + ', but saw ' + nm(s.p) + '.');
+    if (last) { if (s.d > e.d + tol) return nm(s.p) + ' stayed on for ' + sec(s.d) + ' and never changed — expected ' + sec(e.d) + '.'; }
+    else if (Math.abs(s.d - e.d) > tol) return nm(s.p) + ' lasted ' + sec(s.d) + ', expected ' + sec(e.d) + '.';
+  }
+  if (segs.length < minSegs) return 'The sequence stopped early.';
+  return null;
+}
+function countBoxes(prog, kind) { return prog.networks.filter(n => n.box && (!kind || BOX_KIND[n.box.type] === kind)).length; }
+function usesAddr(prog, a) {
+  return allEls(prog).some(e => e.op === a) || prog.networks.some(n => n.box && [n.box.r, n.box.ld, n.box.cd].includes(a));
+}
+
+
+if (typeof module !== 'undefined' && module.exports) Object.assign(global, { isWord, isValueOp, opType, hasInst, DT, SYS, BOX_KIND, parseTime, fmtTime, isBitAddr, isMember, validBit, PLC, allEls, problems, Harness, patAt, segments, sec, checkCycle, countBoxes, usesAddr });
+
+const LOGO_SILK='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';
+// ===== Board: mixing silo (Liquid Level Simulator) =====
+// S1 Float Full (I0.3) is ON when the liquid reaches S1. S2 Float Empty (I0.4) is ON when the liquid is below S2.
+const MS = { S1: 0.9, S2: 0.05, FILL: 0.1, DRAIN: 0.12, WARN: 2, MIX: 10, BATCHES: 3, WATCH: 20, END_BEEP: 1 };
+class SiloPlant {
+  constructor() { this.level = 0; this.manual = false; this.jam = false; this.sw = { full: false, empty: true }; this.spill = 0; this.spillMax = 0; this.dry = 0; this.dryMax = 0; this.ang = 0; this.fill = false; this.drain = false; this.mix = false; this.snd = false; this.both = false; this.hand = {}; }
+  full() { return this.manual ? this.sw.full : !this.jam && this.level >= MS.S1 - 1e-9; }
+  empty() { return this.manual ? this.sw.empty : this.level < MS.S2; }
+  feed(inp) { inp['I0.3'] = this.full(); inp['I0.4'] = this.empty(); }
+  step(dt, q) {
+    this.fill = q('Q0.3'); this.drain = q('Q0.2'); this.mix = q('Q0.0'); this.snd = q('Q0.4');
+    this.both = this.fill && this.drain;
+    if (this.mix) this.ang = (this.ang + dt * 900) % 360;
+    if (this.manual) { this.spill = 0; this.dry = 0; return; }
+    let L = this.level + ((this.fill ? MS.FILL : 0) - (this.drain ? MS.DRAIN : 0)) * dt;
+    if (L >= 1 && this.fill && !this.drain) { this.spill += dt; this.spillMax = Math.max(this.spillMax, this.spill); } else this.spill = 0;
+    this.level = Math.max(0, Math.min(1, L));
+    if (this.mix && this.level < MS.S2) { this.dry += dt; this.dryMax = Math.max(this.dryMax, this.dry); } else this.dry = 0;
+  }
+}
+const BOARDS = {
+  silo: {
+    name: 'Liquid Level Simulator (Mixing Silo)', wide: true,
+    inputs: [{ addr: 'I0.0', name: 'Start Switch' }, { addr: 'I0.1', name: 'Stop Switch' }, { addr: 'I0.2', name: 'Reset' }, { addr: 'I0.3', name: 'Float Full (S1)' }, { addr: 'I0.4', name: 'Float Empty (S2)' }],
+    outputs: [
+      { addr: 'Q0.0', name: 'Mixer Motor (RL1) + Mixing LED', col: 'red' }, { addr: 'Q0.1', name: 'END Lamp', col: 'red' },
+      { addr: 'Q0.2', name: 'Drain Valve V2 (Draining LED)', col: 'amber' }, { addr: 'Q0.3', name: 'Fill Valve V1 (Filling LED)', col: 'amber' },
+      { addr: 'Q0.4', name: 'Sounder (RL2)', col: 'amber' }],
+    makePlant: () => new SiloPlant()
+  }
+};
+
+// ---------- test helpers ----------
+const press = (h, a, ms = 200) => h.press(a, ms);
+const Q = (h, a) => h.q(a);
+function until(h, f, ms) { let t = 0; while (!f() && t < ms) { h.run(50); t += 50; } return f(); }
+const ALLQ = ['Q0.0', 'Q0.1', 'Q0.2', 'Q0.3', 'Q0.4'];
+const anyOn = h => ALLQ.some(a => Q(h, a));
+const onTxt = h => ALLQ.filter(a => Q(h, a)).join(', ') || 'none';
+function never(trace, f, msg) { let run = 0; for (const r of trace) { run = f(r.q, r.i) ? run + 1 : 0; if (run > 2) return msg(r); } return null; }
+const safety = h => never(h.trace, q => q['Q0.2'] && q['Q0.3'], r => 'At ' + sec(r.t / 1000) + ' the Fill (V1) and Drain (V2) valves were open together.')
+  || never(h.trace, q => q['Q0.0'] && (q['Q0.2'] || q['Q0.3']), r => 'At ' + sec(r.t / 1000) + ' the mixer ran while a valve was open. Mix only when the tank is full and both valves are shut.');
+const spillErr = h => h.plant.spillMax > 0.3 ? 'The tank overflowed: V1 stayed open for ' + sec(h.plant.spillMax) + ' with the tank full.' : null;
+const dryErr = h => h.plant.dryMax > 0.3 ? 'The mixer ran dry (liquid below S2) for ' + sec(h.plant.dryMax) + '.' : null;
+// the input value in the scan where output a switched off
+function offOn(h, a, inp) { const t = h.trace; for (let k = t.length - 1; k > 0; k--) if (!t[k].q[a] && t[k - 1].q[a]) return !!t[k].i[inp]; return false; }
+function pulse(h, a, ms) { const t0 = h.t; until(h, () => !Q(h, a), ms + 2000); return (h.t - t0) / 1000; }
+// runs fill → warn → mix → drain from the moment V1 opens; pushes checks with a label prefix
+function batch(h, r, lab, opt = {}) {
+  until(h, () => Q(h, 'I0.3') || !Q(h, 'Q0.3'), 20000);
+  until(h, () => !Q(h, 'Q0.3'), 600);
+  const full = offOn(h, 'Q0.3', 'I0.3');
+  r.push({ name: lab + 'V1 fills until Float Full (I0.3), then closes', err: Q(h, 'Q0.3') ? (spillErr(h) || 'V1 never closed.') : !full ? 'V1 closed before the tank was full.' : spillErr(h), trace: h.trace, watch: ['Q0.3', 'I0.3'] });
+  if (Q(h, 'Q0.3') || !full) return false;
+  if (opt.warn !== false) {
+    h.run(100); const w = Q(h, 'Q0.4') && !Q(h, 'Q0.0'); const d = w ? pulse(h, 'Q0.4', 4000) + 0.1 : 0;
+    r.push({ name: lab + 'Sounder warns for ' + MS.WARN + ' s before mixing', err: !w ? 'When the tank was full the sounder (Q0.4) did not sound on its own first.' : Math.abs(d - MS.WARN) > 0.3 ? 'The warning lasted ' + sec(d) + ' — expected ' + MS.WARN + ' s.' : null });
+  }
+  until(h, () => Q(h, 'Q0.0'), 1500); const m = Q(h, 'Q0.0'); const md = m ? pulse(h, 'Q0.0', 14000) : 0;
+  r.push({ name: lab + 'Mixer runs for ' + MS.MIX + ' s', err: !m ? 'The mixer (Q0.0) did not start.' : Math.abs(md - MS.MIX) > 0.3 ? 'The mixer ran for ' + sec(md) + ' — expected ' + MS.MIX + ' s.' : null, trace: h.trace, watch: ['Q0.4', 'Q0.0', 'Q0.2'] });
+  if (!m) return false;
+  until(h, () => Q(h, 'Q0.2'), 1000); const dr = Q(h, 'Q0.2'); until(h, () => !Q(h, 'Q0.2'), 12000); const emp = offOn(h, 'Q0.2', 'I0.4');
+  r.push({ name: lab + 'V2 drains until Float Empty (I0.4), then closes', err: !dr ? 'The drain valve (Q0.2) did not open after mixing.' : Q(h, 'Q0.2') ? 'V2 stayed open.' : !emp ? 'V2 closed before Float Empty (I0.4) came on.' : null, trace: h.trace, watch: ['Q0.2', 'I0.4'] });
+  return dr && !Q(h, 'Q0.2');
+}
+function mixerTests(prog, board) {
+  const r = [], h = new Harness(prog, board); h.plant.manual = true; h.plant.sw = { full: true, empty: false }; h.run(300);
+  r.push({ name: 'Nothing runs at power-up', err: Q(h, 'Q0.0') ? 'The mixer started before Start was pressed.' : null });
+  press(h, 'I0.0'); h.run(500);
+  r.push({ name: 'Start runs the mixer, and it keeps running', err: Q(h, 'Q0.0') ? null : 'After pressing and releasing Start the mixer (Q0.0) was off. Latch it with a seal-in or Set coil.' });
+  press(h, 'I0.1'); h.run(300);
+  r.push({ name: 'Stop (NO button) stops the mixer', err: Q(h, 'Q0.0') ? 'Stop did not stop the mixer. Stop is normally open here: I0.1 is ON only while pressed.' : null });
+  h.plant.sw = { full: false, empty: true }; press(h, 'I0.0'); h.run(300);
+  r.push({ name: 'Mixer will not start with the tank empty (S2 on)', err: Q(h, 'Q0.0') ? 'The mixer started with Float Empty (I0.4) on — it would run dry.' : null });
+  h.plant.sw = { full: false, empty: false }; press(h, 'I0.0'); h.run(300); const on = Q(h, 'Q0.0');
+  h.plant.sw = { full: false, empty: true }; h.run(300);
+  r.push({ name: 'Mixer stops if the level falls below S2', err: !on ? 'With the tank part full, Start did not run the mixer.' : Q(h, 'Q0.0') ? 'When Float Empty (I0.4) came on, the mixer kept running.' : null });
+  h.plant.sw = { full: false, empty: false }; h.run(300); const e0 = Q(h, 'Q0.1'); h.plant.sw = { full: true, empty: false }; h.run(300); const e1 = Q(h, 'Q0.1');
+  r.push({ name: 'END lamp shows Float Full (I0.3)', err: !e0 && e1 ? null : 'The END lamp (Q0.1) should be on exactly while Float Full (I0.3) is on.' });
+  h.plant.sw = { full: false, empty: true }; h.run(300); const s0 = Q(h, 'Q0.4'); h.plant.sw = { full: false, empty: false }; h.run(300);
+  r.push({ name: 'Sounder warns while the tank is empty', err: s0 && !Q(h, 'Q0.4') ? null : 'The sounder (Q0.4) should be on exactly while Float Empty (I0.4) is on.' });
+  return r;
+}
+function fdTests(prog, board) {
+  const r = [], h = new Harness(prog, board); h.run(3000);
+  r.push({ name: 'Nothing runs at power-up', err: anyOn(h) ? 'Outputs on before Start: ' + onTxt(h) + '.' : null });
+  press(h, 'I0.0'); h.run(300);
+  r.push({ name: 'Start opens V1 (Fill)', err: Q(h, 'Q0.3') ? null : 'After pressing Start the fill valve (Q0.3) did not open.' });
+  if (Q(h, 'Q0.3')) {
+    until(h, () => !Q(h, 'Q0.3'), 20000); const full = offOn(h, 'Q0.3', 'I0.3');
+    r.push({ name: 'V1 closes at Float Full (I0.3)', err: Q(h, 'Q0.3') ? (spillErr(h) || 'V1 never closed.') : !full ? 'V1 closed before the tank was full.' : null });
+    until(h, () => Q(h, 'Q0.2'), 1500);
+    r.push({ name: 'Then V2 opens to drain', err: Q(h, 'Q0.2') ? null : 'After filling, the drain valve (Q0.2) did not open.' });
+    until(h, () => !Q(h, 'Q0.2'), 12000);
+    r.push({ name: 'V2 closes at Float Empty (I0.4)', err: Q(h, 'Q0.2') ? 'V2 never closed.' : !offOn(h, 'Q0.2', 'I0.4') ? 'V2 closed before Float Empty came on.' : null });
+    h.run(6000);
+    r.push({ name: 'One cycle: nothing restarts by itself', err: Q(h, 'Q0.3') || Q(h, 'Q0.2') ? 'A valve opened again after the cycle.' : null });
+  }
+  r.push({ name: 'Fill and Drain are never open together', err: never(h.trace, q => q['Q0.2'] && q['Q0.3'], x => 'At ' + sec(x.t / 1000) + ' V1 and V2 were open together.') });
+  const h2 = new Harness(prog, board); h2.run(300); press(h2, 'I0.0'); h2.run(2000); press(h2, 'I0.1'); h2.run(300); const a = Q(h2, 'Q0.3'); h2.run(3000);
+  r.push({ name: 'Stop closes V1 part-way through filling', err: a ? 'Stop did not close V1.' : Q(h2, 'Q0.3') || Q(h2, 'Q0.2') ? 'A valve opened again on its own after Stop.' : null });
+  const h3 = new Harness(prog, board); h3.run(300); press(h3, 'I0.0'); until(h3, () => Q(h3, 'Q0.2'), 25000); h3.run(1000); press(h3, 'I0.1'); h3.run(300);
+  r.push({ name: 'Stop closes V2 part-way through draining', err: !h3.trace.some(x => x.q['Q0.2']) ? 'V2 never opened, so this could not be tested.' : Q(h3, 'Q0.2') ? 'Stop did not close V2.' : null });
+  return r;
+}
+function stopTests(r, prog, board) {
+  for (const [stage, wait] of [['filling', h => Q(h, 'Q0.3')], ['mixing', h => Q(h, 'Q0.0')], ['draining', h => Q(h, 'Q0.2')]]) {
+    const h = new Harness(prog, board); h.run(300); press(h, 'I0.0'); until(h, () => wait(h), 30000);
+    if (!wait(h)) { r.push({ name: 'Stop while ' + stage + ': everything stops', err: 'Never reached the ' + stage + ' stage, so this could not be tested.' }); continue; }
+    h.run(800); press(h, 'I0.1'); h.run(200); const a = anyOn(h); h.run(3000);
+    r.push({ name: 'Stop while ' + stage + ': everything stops', err: a ? 'After Stop these were still on: ' + onTxt(h) + '.' : anyOn(h) ? 'Something started again on its own after Stop: ' + onTxt(h) + '.' : null, trace: h.trace, watch: ['I0.1', ...ALLQ] });
+  }
+}
+function mixTests(prog, board) {
+  const r = [], h = new Harness(prog, board); h.run(3000);
+  r.push({ name: 'Nothing runs at power-up', err: anyOn(h) ? 'Outputs on before Start: ' + onTxt(h) + '.' : null });
+  press(h, 'I0.0'); h.run(300);
+  r.push({ name: 'Start opens V1 (Fill)', err: Q(h, 'Q0.3') ? null : 'After pressing Start the fill valve (Q0.3) did not open.' });
+  if (Q(h, 'Q0.3') && batch(h, r, '')) { h.run(6000); r.push({ name: 'One batch: nothing restarts by itself', err: anyOn(h) && !Q(h, 'Q0.1') ? 'After the batch, these came on again: ' + onTxt(h) + '.' : null }); }
+  r.push({ name: 'Safe: never both valves, never mixing with a valve open', err: safety(h) });
+  r.push({ name: 'The mixer never runs dry', err: dryErr(h) });
+  stopTests(r, prog, board);
+  return r;
+}
+function endTests(prog, board) {
+  const r = [], h = new Harness(prog, board); h.run(3000);
+  r.push({ name: 'Nothing runs at power-up', err: anyOn(h) ? 'Outputs on before Start: ' + onTxt(h) + '.' : null });
+  press(h, 'I0.0'); h.run(300);
+  if (!Q(h, 'Q0.3')) return [...r, { name: 'Start opens V1 (Fill)', err: 'After pressing Start the fill valve (Q0.3) did not open.' }];
+  if (batch(h, r, '')) {
+    h.run(150); const end = Q(h, 'Q0.1'), s = Q(h, 'Q0.4'); const sd = s ? pulse(h, 'Q0.4', 3000) + 0.15 : 0;
+    r.push({ name: 'Batch done: END lamp on and a ' + MS.END_BEEP + ' s sounder beep', err: !end ? 'When the tank had drained the END lamp (Q0.1) was off.' : !s ? 'The sounder did not beep when the batch finished.' : Math.abs(sd - MS.END_BEEP) > 0.3 ? 'The END beep lasted ' + sec(sd) + ' — expected ' + MS.END_BEEP + ' s.' : null, trace: h.trace, watch: ['Q0.2', 'Q0.1', 'Q0.4'] });
+    h.run(5000);
+    r.push({ name: 'END stays on until Reset; nothing else runs', err: !Q(h, 'Q0.1') ? 'The END lamp went off by itself.' : ['Q0.0', 'Q0.2', 'Q0.3', 'Q0.4'].some(a => Q(h, a)) ? 'Something else was on: ' + onTxt(h) + '.' : null });
+    press(h, 'I0.0'); h.run(500);
+    r.push({ name: 'Start is ignored while END is on', err: Q(h, 'Q0.3') ? 'Start began a new batch before Reset was pressed.' : null });
+    if (Q(h, 'Q0.3')) { press(h, 'I0.1'); h.run(300); }
+    press(h, 'I0.2'); h.run(300); const cl = !Q(h, 'Q0.1'); press(h, 'I0.0'); h.run(400);
+    r.push({ name: 'Reset clears END; Start then runs a new batch', err: !cl ? 'Reset (I0.2) did not switch the END lamp off.' : !Q(h, 'Q0.3') ? 'After Reset, Start did not open V1.' : null });
+  }
+  r.push({ name: 'Safe: never both valves, never mixing with a valve open', err: safety(h) });
+  stopTests(r, prog, board);
+  return r;
+}
+function fullTests(prog, board) {
+  const r = [], h = new Harness(prog, board); h.run(3000);
+  r.push({ name: 'Nothing runs at power-up', err: anyOn(h) ? 'Outputs on before Start: ' + onTxt(h) + '.' : null });
+  press(h, 'I0.0'); h.run(300);
+  if (!Q(h, 'Q0.3')) return [...r, { name: 'Start opens V1 (Fill)', err: 'After pressing Start the fill valve (Q0.3) did not open.' }];
+  let n = 0;
+  for (let b = 1; b <= MS.BATCHES; b++) {
+    if (!batch(h, r, 'Batch ' + b + ': ')) break;
+    n = b;
+    if (b < MS.BATCHES) {
+      until(h, () => Q(h, 'Q0.3') || Q(h, 'Q0.1'), 3000);
+      r.push({ name: 'Batch ' + (b + 1) + ' starts by itself', err: Q(h, 'Q0.3') ? null : Q(h, 'Q0.1') ? 'END came on after only ' + b + ' batch' + (b > 1 ? 'es' : '') + ' — the run is ' + MS.BATCHES + ' batches.' : 'After batch ' + b + ' drained, V1 did not open again.' });
+      if (!Q(h, 'Q0.3')) break;
+    }
+  }
+  if (n === MS.BATCHES) {
+    h.run(150); const end = Q(h, 'Q0.1'), s = Q(h, 'Q0.4'); const sd = s ? pulse(h, 'Q0.4', 3000) + 0.15 : 0;
+    r.push({ name: 'After ' + MS.BATCHES + ' batches: END lamp on and a ' + MS.END_BEEP + ' s beep', err: !end ? 'After the last batch the END lamp (Q0.1) was off.' : !s ? 'The sounder did not beep at the end of the run.' : Math.abs(sd - MS.END_BEEP) > 0.3 ? 'The END beep lasted ' + sec(sd) + ' — expected ' + MS.END_BEEP + ' s.' : null });
+    h.run(6000);
+    r.push({ name: 'Run finished: nothing else starts', err: ['Q0.0', 'Q0.2', 'Q0.3', 'Q0.4'].some(a => Q(h, a)) ? 'After the run these were on: ' + onTxt(h) + '.' : !Q(h, 'Q0.1') ? 'The END lamp went off by itself.' : null });
+    press(h, 'I0.0'); h.run(400); const ig = !Q(h, 'Q0.3'); if (!ig) { press(h, 'I0.1'); h.run(300); }
+    press(h, 'I0.2'); h.run(300); const cl = !Q(h, 'Q0.1'); press(h, 'I0.0'); h.run(400);
+    r.push({ name: 'Reset clears END; Start then begins a new run', err: !ig ? 'Start began a new run before Reset was pressed.' : !cl ? 'Reset did not switch END off.' : !Q(h, 'Q0.3') ? 'After Reset, Start did not open V1.' : null });
+  }
+  r.push({ name: 'Safe: never both valves, never mixing with a valve open', err: safety(h) });
+  r.push({ name: 'The tank never overflows and the mixer never runs dry', err: spillErr(h) || dryErr(h) });
+  // fill watchdog: S1 jammed so the tank never reads full
+  const w = new Harness(prog, board); w.plant.jam = true; w.run(300); press(w, 'I0.0'); w.run(200);
+  const t0 = w.t; until(w, () => !Q(w, 'Q0.3'), MS.WATCH * 1000 + 3000); const td = (w.t - t0) / 1000;
+  r.push({ name: 'Fill watchdog: V1 shuts after ' + MS.WATCH + ' s if Float Full never comes on', err: Q(w, 'Q0.3') ? 'With the S1 float stuck, V1 stayed open for more than ' + (MS.WATCH + 3) + ' s. Time the fill with a TON and stop when it runs out.' : Math.abs(td - MS.WATCH) > 0.6 ? 'V1 shut after ' + sec(td) + ' — expected ' + MS.WATCH + ' s.' : null, trace: w.trace, watch: ['Q0.3', 'I0.3'] });
+  if (!Q(w, 'Q0.3')) {
+    const ta = w.t; w.run(4000);
+    const flE = segments(w.trace, ['Q0.1'], ta).length, flS = segments(w.trace, ['Q0.4'], ta).length;
+    r.push({ name: 'Alarm: END lamp flashes and the sounder pulses', err: flE < 5 ? 'After the watchdog tripped, the END lamp was not flashing.' : flS < 5 ? 'After the watchdog tripped, the sounder was not pulsing.' : ['Q0.0', 'Q0.2', 'Q0.3'].some(a => Q(w, a)) ? 'In the alarm state these were on: ' + onTxt(w) + '. Everything else must be off.' : null, trace: w.trace, watch: ['Q0.3', 'Q0.1', 'Q0.4'] });
+    press(w, 'I0.0'); w.run(400); const st = Q(w, 'Q0.3');
+    w.plant.jam = false; press(w, 'I0.2'); w.run(1500);
+    r.push({ name: 'Alarm needs Reset: Start is ignored, Reset clears it', err: st ? 'Start reopened V1 while the alarm was active.' : anyOn(w) ? 'After Reset these were still on: ' + onTxt(w) + '.' : null });
+  }
+  stopTests(r, prog, board);
+  return r;
+}
+
+const B_ALL = ['NO', 'NC', 'P', 'N', '=', 'S', 'R', 'TON', 'TOF', 'TP', 'TONR', 'CTU', 'CTD', 'CTUD', 'CMP'];
+const SEQ_ALL = [['Start', 'V1 fill'], ['S1 full', 'sounder ' + MS.WARN + ' s'], ['Then', 'mix ' + MS.MIX + ' s'], ['Then', 'V2 drain to S2'], ['× ' + MS.BATCHES, 'END + beep']];
+const SCENARIOS = [
+  {
+    id: 'MS1', title: 'Mixer, floats and lamps', board: 'silo', allow: ['NO', 'NC', 'P', 'N', '=', 'S', 'R'],
+    brief: `<p>Get to know the board. Use <b>Set the float switches by hand</b> under the board, as you would with SW1 and SW2 on the real PCB.</p>
+<ul><li><b>Start</b> (I0.0) runs the <b>Mixer</b> (Q0.0). It keeps running until <b>Stop</b> (I0.1) is pressed.</li>
+<li>The mixer must never run with the tank empty: <b>Float Empty</b> (I0.4) on stops it, and stops it starting.</li>
+<li>The <b>END</b> lamp (Q0.1) shows <b>Float Full</b> (I0.3). The <b>Sounder</b> (Q0.4) sounds while the tank is empty (I0.4).</li></ul>
+<p class="hint">All three push buttons are <b>normally open</b>, so I0.1 is ON only while Stop is pressed. In a seal-in rung, use an <b>NC</b> contact of I0.1. Float Full is ON when the liquid reaches S1, and Float Empty is ON when the liquid is below S2.</p>`,
+    seq: [['Start', 'mixer on'], ['Stop', 'mixer off'], ['S2 on (empty)', 'mixer off, sounder on'], ['S1 on (full)', 'END lamp']],
+    tests: mixerTests
+  },
+  {
+    id: 'MS2', title: 'Fill and drain', board: 'silo', allow: ['NO', 'NC', 'P', 'N', '=', 'S', 'R'],
+    brief: `<p>Fill the silo, then empty it, using the float switches.</p>
+<ul><li><b>Start</b> opens the <b>Fill valve V1</b> (Q0.3, Filling LED) until <b>Float Full</b> (I0.3) comes on.</li>
+<li>Then the <b>Drain valve V2</b> (Q0.2, Draining LED) opens until <b>Float Empty</b> (I0.4) comes on. One cycle, then stop.</li>
+<li>V1 and V2 must never be open together. <b>Stop</b> closes both valves at any time.</li></ul>
+<p class="hint">Use one memory bit per stage: %M0.1 Filling and %M0.4 Draining. Filling AND Float Full → Reset Filling, Set Draining. Draining AND Float Empty → Reset Draining.</p>`,
+    seq: [['Start', 'V1 open'], ['S1 (full)', 'V1 shut, V2 open'], ['S2 (empty)', 'V2 shut'], ['Stop', 'both shut']],
+    tests: fdTests
+  },
+  {
+    id: 'MS3', title: 'Warning and timed mix', board: 'silo', allow: ['NO', 'NC', 'P', 'N', '=', 'S', 'R', 'TON', 'TOF', 'TP'],
+    brief: `<p>Add the mixing stage between filling and draining.</p>
+<ul><li>When the tank is full, the <b>Sounder</b> (Q0.4) warns for <b>${MS.WARN} s</b>. Then the <b>Mixer</b> (Q0.0) runs for <b>${MS.MIX} s</b>, then V2 drains the tank.</li>
+<li>The mixer only runs with both valves shut. It must never run dry.</li>
+<li><b>Stop</b> stops everything at any stage, and nothing restarts until Start is pressed again.</li></ul>
+<p class="hint">Add steps %M0.2 Warning and %M0.3 Mixing. A TON on each step times it, and the timer's Q moves the sequence on. Why warn first? On a real plant, the sounder tells anyone nearby that the agitator is about to start.</p>`,
+    seq: [['Start', 'V1 fill'], ['S1 (full)', 'sounder ' + MS.WARN + ' s'], ['Then', 'mixer ' + MS.MIX + ' s'], ['Then', 'V2 drain to S2']],
+    tests: mixTests
+  },
+  {
+    id: 'MS4', title: 'Batch complete and Reset', board: 'silo', allow: [...B_ALL],
+    brief: `<p>Finish the batch properly.</p>
+<ul><li>When the tank has drained, the <b>END</b> lamp (Q0.1) comes on and the <b>Sounder</b> beeps for <b>${MS.END_BEEP} s</b>.</li>
+<li>END stays on until <b>Reset</b> (I0.2) is pressed. Start is ignored while END is on.</li>
+<li>Keep the fill, warning, mix and drain from MS3, and Stop at any stage.</li></ul>
+<p class="hint">Add a step %M0.5 End. Sounder = Warning OR (End AND NOT a 1 s timer that starts with End). Write each output in one rung only.</p>`,
+    seq: [...SEQ_ALL.slice(0, 4), ['Drained', 'END + 1 s beep'], ['Reset', 'END off']],
+    tests: endTests
+  },
+  {
+    id: 'MS5', title: 'Assessed task: batch sequence', board: 'silo', allow: [...B_ALL],
+    brief: `<p><b>Mixing silo: full batch sequence.</b> Plan it as an <b>SFC</b> first (steps, actions, transitions), then write the ladder from the SFC.</p>
+<ul><li><b>Start</b> (only when idle) begins a run. Each batch is: <b>V1 fill</b> to Float Full → <b>sounder ${MS.WARN} s</b> → <b>mix ${MS.MIX} s</b> → <b>V2 drain</b> to Float Empty.</li>
+<li>The run is <b>${MS.BATCHES} batches</b>. Batches 2 and 3 start by themselves. Count the batches with a <b>CTU</b>.</li>
+<li>After batch ${MS.BATCHES}: the <b>END</b> lamp comes on and the sounder beeps for ${MS.END_BEEP} s. <b>Reset</b> clears END.</li>
+<li><b>Fill watchdog:</b> if Float Full hasn't come on <b>${MS.WATCH} s</b> after V1 opened (a stuck float or a blocked valve), shut V1, flash the END lamp and pulse the sounder at 1 Hz. Only <b>Reset</b> clears the alarm.</li>
+<li><b>Stop</b> stops everything at any stage. V1 and V2 are never open together, and the mixer only runs with both valves shut.</li>
+<li>Nothing starts by itself at power-up.</li></ul>
+<p class="hint">Start-up without FirstScan: when no step bit is on, Set Idle (an NC contact of every step bit, in series). Test the watchdog with <b>Jam float S1</b> under the board.</p>`,
+    seq: [...SEQ_ALL, ['V1 > ' + MS.WATCH + ' s', 'alarm: END flashes'], ['Reset', 'clear END / alarm']],
+    tests: fullTests
+  },
+  {
+    id: 'MS6', title: 'Fault-finding', board: 'silo', fault: true, allow: [...B_ALL],
+    brief: `<p>This MS5 program has a fault planted in it. Choose a fault, run the silo, find the symptom, then find and fix the cause.</p>
+<ul><li>Record the symptom, the cause and your fix.</li><li>It passes when it meets the MS5 specification again.</li></ul>`,
+    seq: [['Fault A', 'mixing'], ['Fault B', 'draining'], ['Fault C', 'batch count'], ['Fault D', 'watchdog']],
+    tests: (p, b) => SCENARIOS.find(s => s.id === 'MS5').tests(p, b)
+  },
+  {
+    id: 'MS7', title: 'Free play', board: 'silo', allow: B_ALL, free: true,
+    brief: `<p>Every instruction is available. Try your own ideas on the silo. There are no checks here.</p>
+<p class="small">Ideas: a Pause button (Stop holds the step, and Start carries on), mixing in two 5 s bursts with a 2 s rest, or a drain watchdog as well as the fill watchdog.</p>`,
+    seq: [['Inputs', 'I0.0 Start · I0.1 Stop · I0.2 Reset · I0.3 Full · I0.4 Empty'], ['Outputs', 'Q0.0 Mixer · Q0.1 END · Q0.2 V2 · Q0.3 V1 · Q0.4 Sounder']],
+    tests: () => []
+  }
+];
+
+// ===== Model answers =====
+const NO = op => ({ t: 'NO', op }), NCc = op => ({ t: 'NC', op }), P = op => ({ t: 'P', op }), N = op => ({ t: 'N', op });
+const G = (...brs) => ({ branches: brs });
+const S1 = el => G([el]);
+const net = (groups, coils, box = null, title = '') => ({ title, comment: '', groups, coils, box });
+const coil = (type, op) => ({ type, op });
+const TON = (i, pt) => ({ type: 'TON', inst: 'IEC_Timer_' + i + '_DB', pt, r: '' });
+const TQ = i => 'IEC_Timer_' + i + '_DB.Q';
+const CQ = 'IEC_Counter_0_DB.QU';
+const TAGS = { 'M0.0': 'Idle', 'M0.1': 'Filling', 'M0.2': 'Warning', 'M0.3': 'Mixing', 'M0.4': 'Draining', 'M0.5': 'End', 'M0.6': 'Alarm', 'M2.0': 'Batch Drained', 'M3.0': 'Count Reset' };
+function modelMS1() {
+  return { networks: [
+    net([G([NO('I0.0')], [NO('Q0.0')]), S1(NCc('I0.1')), S1(NCc('I0.4'))], [coil('=', 'Q0.0')], null, 'Mixer: Start, held in; Stop or tank empty drops it'),
+    net([S1(NO('I0.3'))], [coil('=', 'Q0.1')], null, 'END lamp shows Float Full'),
+    net([S1(NO('I0.4'))], [coil('=', 'Q0.4')], null, 'Sounder while the tank is empty')], mtags: {} };
+}
+function modelMS2() {
+  return { networks: [
+    net([S1(P('I0.0')), S1(NCc('M0.1')), S1(NCc('M0.4')), S1(NCc('I0.1'))], [coil('S', 'M0.1')], null, 'Start: begin filling (only when idle)'),
+    net([S1(NO('M0.1')), S1(NO('I0.3'))], [coil('R', 'M0.1'), coil('S', 'M0.4')], null, 'Full: stop filling, start draining'),
+    net([S1(NO('M0.4')), S1(NO('I0.4'))], [coil('R', 'M0.4')], null, 'Empty: stop draining'),
+    net([S1(NO('I0.1'))], [coil('R', 'M0.1'), coil('R', 'M0.4')], null, 'Stop (NO button): both valves shut'),
+    net([S1(NO('M0.1')), S1(NCc('Q0.2'))], [coil('=', 'Q0.3')], null, 'V1 Fill (never with V2)'),
+    net([S1(NO('M0.4')), S1(NCc('Q0.3'))], [coil('=', 'Q0.2')], null, 'V2 Drain (never with V1)')], mtags: { 'M0.1': 'Filling', 'M0.4': 'Draining' } };
+}
+// step-sequence model; level: 3 = MS3, 4 = MS4, 5 = MS5
+function seqModel(level) {
+  const steps = level >= 5 ? ['M0.0', 'M0.1', 'M0.2', 'M0.3', 'M0.4', 'M0.5', 'M0.6'] : level === 4 ? ['M0.0', 'M0.1', 'M0.2', 'M0.3', 'M0.4', 'M0.5'] : ['M0.0', 'M0.1', 'M0.2', 'M0.3', 'M0.4'];
+  const n = [
+    net(steps.map(m => S1(NCc(m))), [coil('S', 'M0.0')], null, 'Start-up: no step on (power-up) → Idle'),
+    net([S1(NO('M0.0')), S1(P('I0.0')), S1(NCc('I0.1'))], [coil('R', 'M0.0'), coil('S', 'M0.1')], null, 'Idle → Filling: Start'),
+    net([S1(NO('M0.1')), S1(NO('I0.3'))], [coil('R', 'M0.1'), coil('S', 'M0.2')], null, 'Filling → Warning: Float Full (S1)'),
+    net([S1(NO('M0.2'))], [coil('R', 'M0.2'), coil('S', 'M0.3')], TON(0, 'T#' + MS.WARN + 'S'), 'Warning ' + MS.WARN + ' s → Mixing'),
+    net([S1(NO('M0.3'))], [coil('R', 'M0.3'), coil('S', 'M0.4')], TON(1, 'T#' + MS.MIX + 'S'), 'Mixing ' + MS.MIX + ' s → Draining')];
+  if (level === 3) n.push(net([S1(NO('M0.4')), S1(NO('I0.4'))], [coil('R', 'M0.4'), coil('S', 'M0.0')], null, 'Draining → Idle: Float Empty (S2)'));
+  if (level === 4) n.push(net([S1(NO('M0.4')), S1(NO('I0.4'))], [coil('R', 'M0.4'), coil('S', 'M0.5')], null, 'Draining → End: Float Empty (S2)'));
+  if (level >= 5) n.push(
+    net([S1(NO('M0.4')), S1(NO('I0.4'))], [coil('R', 'M0.4'), coil('S', 'M2.0')], null, 'Draining done: Float Empty (S2)'),
+    net([G([NO('I0.1')], [NO('I0.2')])], [coil('=', 'M3.0')], null, 'Count reset: Stop or Reset'),
+    net([S1(NO('M2.0'))], [], { type: 'CTU', inst: 'IEC_Counter_0_DB', pv: String(MS.BATCHES), r: 'M3.0', ld: '', cd: '' }, 'Count the batches'),
+    net([S1(NO('M2.0')), S1(NCc(CQ))], [coil('R', 'M2.0'), coil('S', 'M0.1')], null, 'Fewer than ' + MS.BATCHES + ': next batch → Filling'),
+    net([S1(NO('M2.0')), S1(NO(CQ))], [coil('R', 'M2.0'), coil('S', 'M0.5')], null, MS.BATCHES + ' batches done → End'),
+    net([S1(NO('M0.1'))], [coil('R', 'M0.1'), coil('S', 'M0.6')], TON(2, 'T#' + MS.WATCH + 'S'), 'Fill watchdog: Float Full not reached in ' + MS.WATCH + ' s → Alarm'));
+  const busy = ['M0.1', 'M0.2', 'M0.3', 'M0.4'];
+  if (level >= 4) {
+    const keep = level >= 5 ? [S1(NCc('M0.5')), S1(NCc('M0.6'))] : [S1(NCc('M0.5'))];
+    n.push(net([S1(NO('I0.1')), ...keep], [...busy.map(m => coil('R', m)), ...(level >= 5 ? [coil('R', 'M2.0')] : []), coil('S', 'M0.0')], null, 'Stop (NO button): end the batch, back to Idle'));
+    n.push(net([S1(NO('I0.2')), level >= 5 ? G([NO('M0.5')], [NO('M0.6')]) : S1(NO('M0.5'))], [coil('R', 'M0.5'), ...(level >= 5 ? [coil('R', 'M0.6')] : []), coil('S', 'M0.0')], null, 'Reset: clear ' + (level >= 5 ? 'End or Alarm' : 'End') + ' → Idle'));
+  } else n.push(net([S1(NO('I0.1'))], [...busy.map(m => coil('R', m)), coil('S', 'M0.0')], null, 'Stop (NO button): back to Idle'));
+  if (level >= 5) n.push(
+    net([S1(NO('M0.6')), S1(NCc(TQ(5)))], [], TON(4, 'T#500MS'), 'Alarm flasher: off half'),
+    net([S1(NO(TQ(4)))], [], TON(5, 'T#500MS'), 'Alarm flasher: on half, then restarts'));
+  if (level >= 4) n.push(net([S1(NO('M0.5'))], [], TON(3, 'T#' + MS.END_BEEP + 'S'), 'End beep timer'));
+  n.push(
+    net([S1(NO('M0.1')), S1(NCc('Q0.2'))], [coil('=', 'Q0.3')], null, 'V1 Fill valve + Filling LED (never with V2)'),
+    net([S1(NO('M0.3')), S1(NCc('Q0.3')), S1(NCc('Q0.2'))], [coil('=', 'Q0.0')], null, 'Mixer + Mixing LED (valves shut)'),
+    net([S1(NO('M0.4')), S1(NCc('Q0.3'))], [coil('=', 'Q0.2')], null, 'V2 Drain valve + Draining LED (never with V1)'));
+  const snd = [[NO('M0.2')]]; if (level >= 4) snd.push([NO('M0.5'), NCc(TQ(3))]); if (level >= 5) snd.push([NO('M0.6'), NO(TQ(4))]);
+  n.push(net([G(...snd)], [coil('=', 'Q0.4')], null, 'Sounder: warning' + (level >= 4 ? ', END beep' : '') + (level >= 5 ? ', alarm pulses' : '')));
+  if (level >= 4) n.push(net([G([NO('M0.5')], ...(level >= 5 ? [[NO('M0.6'), NO(TQ(4))]] : []))], [coil('=', 'Q0.1')], null, 'END lamp' + (level >= 5 ? ': steady at End, flashing in Alarm' : '')));
+  return { networks: n, mtags: { ...TAGS } };
+}
+const FAULTS = [
+  { name: 'Fault A', make() { const m = seqModel(5); m.networks[4].box.pt = 'T#1S'; return m; } },
+  { name: 'Fault B', make() { const m = seqModel(5); m.networks[5].groups[1].branches[0][0].op = 'I0.3'; return m; } },
+  { name: 'Fault C', make() { const m = seqModel(5); m.networks[7].box.pv = '1'; return m; } },
+  { name: 'Fault D', make() { const m = seqModel(5); m.networks[10].groups[0].branches[0][0].op = 'M0.2'; return m; } }];
+const MODELS = { MS1: modelMS1, MS2: modelMS2, MS3: () => seqModel(3), MS4: () => seqModel(4), MS5: () => seqModel(5), MS6: () => seqModel(5), MS7: () => ({ networks: [], mtags: {} }) };
+const PAGE_STARTERS = { MS7: () => ({ networks: [], mtags: {} }) };
+
+// ===== Views: red PCB and the 3D-printed silo =====
+const SV = (() => {
+  let plant = new SiloPlant(), setIn = null, held = {}, view = 'p', flow = 0, msg = '', msgT = 0, beat = 0;
+  const SILK = '#f6efe2', MONO = 'IBM Plex Mono,monospace', SANS = 'IBM Plex Sans,Arial,sans-serif';
+  const T = (x, y, s, o = {}) => `<text x="${x}" y="${y}" font-size="${o.s || 10}" fill="${o.c || SILK}" text-anchor="${o.a || 'middle'}" font-family="${o.f || MONO}"${o.w ? ` font-weight="${o.w}"` : ''}${o.r ? ` transform="rotate(${o.r} ${x} ${y})"` : ''}>${s}</text>`;
+  const COL = { red: ['#ff3b30', '#4a1512'], amber: ['#ffb000', '#4a3510'], green: ['#2bd96b', '#123d22'] };
+  function led(a, x, y, lab, col, o = {}) {
+    const [on, off] = COL[col], r = o.r || 9;
+    return `<circle data-led="${a}" cx="${x}" cy="${y}" r="${r}" fill="${off}" stroke="${o.ring || '#2a0606'}" stroke-width="1.5" data-on="${on}" data-off="${off}"/><circle cx="${x - r / 3}" cy="${y - r / 3}" r="${r / 3.4}" fill="#fff" opacity=".35"/>` +
+      (lab ? (o.side ? T(x + r + 6, y + 3.5, lab, { s: o.s || 8.5, a: 'start', c: o.c }) : T(x, y + r + 12, lab, { s: o.s || 8.5, c: o.c })) : '') + T(x, y - r - 4, '%' + a, { s: 7.5, c: o.ac || '#f3c9c2' });
+  }
+  function btn(a, x, y, lab, o = {}) {
+    const w = o.w || 30, c = o.col || '#e0322c', d = o.dark || '#5a0d0b';
+    return `<g data-in="${a}" tabindex="0" role="button" aria-label="${lab} button, input ${a}" style="cursor:pointer"><rect class="ring" x="${x - w / 2 - 4}" y="${y - w / 2 - 4}" width="${w + 8}" height="${w + 8}" rx="${o.round ? w : 7}" fill="none" stroke="#ffb000" stroke-width="3" opacity="0"/>` +
+      (o.round ? `<circle cx="${x}" cy="${y}" r="${w / 2}" fill="${d}"/><circle class="top" cx="${x}" cy="${y - 1}" r="${w / 2 - 3}" fill="${c}"/>`
+        : `<rect x="${x - w / 2}" y="${y - w / 2}" width="${w}" height="${w}" rx="4" fill="${d}"/><rect class="top" data-y="${y - w / 2 + 2}" x="${x - w / 2 + 3}" y="${y - w / 2 + 2}" width="${w - 6}" height="${w - 7}" rx="3" fill="${c}"/>`) + `</g>` +
+      (lab ? T(x, o.above ? y - w / 2 - 7 : y + w / 2 + 13, lab, { s: o.s || 9, c: o.c }) : '');
+  }
+  function term(x, y, ids, lab) {
+    return `<rect x="${x}" y="${y}" width="30" height="${ids.length * 15 + 6}" rx="3" fill="#1f7a3a" stroke="#0d3d1b"/>` + ids.map((id, i) => `<circle cx="${x + 15}" cy="${y + 11 + i * 15}" r="5" fill="#9aa5a0" stroke="#4b5652"/><circle data-term="${id}" cx="${x + 15}" cy="${y + 11 + i * 15}" r="2" fill="#4b5652"/>`).join('') + T(x - 7, y + ids.length * 7.5 + 3, lab, { s: 7.5, r: -90 });
+  }
+  const res = (x, y) => `<path d="M${x - 12} ${y}H${x + 20}" stroke="#bfbfbf"/><rect x="${x - 6}" y="${y - 3}" width="16" height="6" rx="2" fill="#d6b98c"/><path d="M${x - 2} ${y - 3}v6M${x + 2} ${y - 3}v6M${x + 6} ${y - 3}v6" stroke="#7a3b1b" stroke-width="1.2"/>`;
+  const slide = (k, x, y, lab, addr) => `<g data-sw="${k}" role="switch" tabindex="0" aria-label="${lab}" style="cursor:pointer"><rect x="${x - 10}" y="${y - 22}" width="20" height="44" rx="3" fill="#b91c1c" stroke="#450a0a"/><rect class="knob" x="${x - 7}" y="${y - 19}" width="14" height="16" rx="2" fill="#f1f5f9"/></g>` + T(x + 18, y - 26, lab, { s: 8, a: 'start' }) + T(x + 18, y + 4, '%' + addr, { s: 8, a: 'start', c: '#f3c9c2' }) + `<text data-swt="${k}" x="${x + 18}" y="${y + 16}" font-size="8" fill="${SILK}" font-family="${MONO}">OFF</text>`;
+  // PCB tank silk geometry (hopper)
+  const HX0 = 430, HX1 = 590, HTOP = 166, HMID = 262, HBOT = 300, HC0 = 482, HC1 = 538;
+  const hopper = `M${HX0} ${HTOP}V${HMID}L${HC0} ${HBOT}H${HC1}L${HX1} ${HMID}V${HTOP}`;
+  const lvlY = L => HBOT - L * (HBOT - HTOP);
+  function pcbSVG() {
+    const I8 = [0, 1, 2, 3, 4, 5, 6, 7].map(i => 'I0.' + i), Q8 = [0, 1, 2, 3, 4, 5, 6, 7].map(i => 'Q0.' + i);
+    return `<svg viewBox="0 0 680 600" role="img" aria-label="Mixing silo board (Liquid Level Simulator)">
+<defs><filter id="sglow" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="3.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+<linearGradient id="sredpcb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b8231f"/><stop offset="1" stop-color="#7e1311"/></linearGradient>
+<clipPath id="sHopClip"><path d="${hopper}Z"/></clipPath>
+<pattern id="sHatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V7" stroke="${SILK}" stroke-width="1.4" opacity=".75"/></pattern></defs>
+<rect x="2" y="2" width="676" height="596" rx="8" fill="url(#sredpcb)" stroke="#4d0907" stroke-width="2"/>
+<path d="M120 60C220 90 300 200 290 360M300 40V420M380 60C420 120 430 200 420 420M620 120V440" stroke="#9c1b18" stroke-width="6" fill="none" opacity=".7"/>
+${[[662, 18], [130, 70], [662, 582], [18, 582], [340, 300]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="9" fill="#d9d4cf" stroke="#8a7f78"/><circle cx="${x}" cy="${y}" r="4.5" fill="#6a605a"/>`).join('')}
+<circle cx="34" cy="26" r="8" fill="#aaa" stroke="#555"/><circle cx="56" cy="26" r="8" fill="#aaa" stroke="#555"/><circle cx="46" cy="44" r="7" fill="#aaa" stroke="#555"/>${T(100, 30, '24V IN', { s: 9 })}
+<rect x="150" y="16" width="80" height="20" rx="2" fill="#e0322c" stroke="#5a0d0b"/>${T(190, 30, 'FU1 1A', { s: 8, c: '#fff' })}
+<ellipse cx="282" cy="22" rx="5" ry="7" fill="#e8a33c"/><ellipse cx="282" cy="44" rx="5" ry="7" fill="#e8a33c"/><rect x="298" y="22" width="34" height="10" fill="#cfd3d6"/><rect x="300" y="32" width="30" height="18" fill="#2b2b2b"/>${T(315, 62, 'U2 7812', { s: 7.5 })}
+<ellipse cx="360" cy="22" rx="5" ry="7" fill="#e8a33c"/><ellipse cx="360" cy="44" rx="5" ry="7" fill="#e8a33c"/><rect x="376" y="22" width="34" height="10" fill="#cfd3d6"/><rect x="378" y="32" width="30" height="18" fill="#2b2b2b"/>${T(393, 62, 'U1 7805 · 5V', { s: 7.5 })}
+<image href="data:image/png;base64,${LOGO_SILK}" x="150" y="78" width="140" height="64"/>${T(232, 158, 'Liquid Level Simulator', { s: 10 })}
+${term(30, 92, I8, 'J2 INPUTS')}${T(68, 104, 'I0.0', { s: 9, a: 'start' })}${T(68, 210, 'I0.7', { s: 9, a: 'start' })}${res(110, 148)}${res(110, 163)}${T(140, 151, 'R7', { s: 7, a: 'start' })}${T(140, 166, 'R8', { s: 7, a: 'start' })}
+${term(30, 250, Q8, 'J3 OUTPUTS')}${T(68, 262, 'Q0.0', { s: 9, a: 'start' })}${T(68, 368, 'Q0.7', { s: 9, a: 'start' })}${[0, 1, 2, 3].map(i => res(110, 261 + i * 15)).join('')}
+${slide('full', 238, 206, 'SW1 - FLOAT FULL', 'I0.3')}${slide('empty', 238, 276, 'SW2 - FLOAT EMPTY', 'I0.4')}
+<path d="${hopper}" fill="#5e0f0d"/>
+<g clip-path="url(#sHopClip)"><rect id="sLiqP" x="${HX0}" y="${HBOT}" width="${HX1 - HX0}" height="0" fill="url(#sHatch)"/><path id="sSurfP" d="" stroke="${SILK}" stroke-width="2" fill="none"/></g>
+<path d="${hopper}" fill="none" stroke="${SILK}" stroke-width="2.4"/><path d="M${HX0 - 4} ${HTOP}H${HX1 + 4}" stroke="${SILK}" stroke-width="2.4"/>
+<path d="M${HC0 + 6} ${HBOT}V${HBOT + 8}H${HC1 - 6}V${HBOT}" fill="none" stroke="${SILK}" stroke-width="2"/>
+<path d="M510 ${HBOT + 8}V${HBOT + 26}" stroke="${SILK}" stroke-width="5"/><circle cx="510" cy="${HBOT + 46}" r="20" fill="none" stroke="${SILK}" stroke-width="2.4"/>${T(510, HBOT + 52, 'M', { s: 16, f: SANS })}
+<g id="sPropP" transform="translate(510 ${HBOT - 14})"></g><path d="M510 ${HBOT}V${HBOT - 14}" stroke="${SILK}" stroke-width="3"/>
+<rect x="${HX0 - 40}" y="${lvlY(MS.S1) - 5}" width="30" height="10" fill="${SILK}"/><path d="M${HX0 - 10} ${lvlY(MS.S1)}H${HX0 + 22}" stroke="${SILK}" stroke-width="3"/>${T(HX0 - 52, lvlY(MS.S1) + 5, 'S1', { s: 13, w: 700 })}
+<rect x="${HX0 - 40}" y="${lvlY(MS.S2) - 5}" width="30" height="10" fill="${SILK}"/><path d="M${HX0 - 10} ${lvlY(MS.S2)}H${(HX0 + (lvlY(MS.S2) - HMID) / (HBOT - HMID) * (HC0 - HX0) + 18).toFixed(1)}" stroke="${SILK}" stroke-width="3"/>${T(HX0 - 52, lvlY(MS.S2) + 5, 'S2', { s: 13, w: 700 })}
+<circle data-sdot="full" cx="${HX0 - 25}" cy="${lvlY(MS.S1) - 12}" r="3" fill="#4b5652"/><circle data-sdot="empty" cx="${HX0 - 25}" cy="${lvlY(MS.S2) - 12}" r="3" fill="#4b5652"/>
+<path data-pipe="fill" d="M640 92V120H580V${HTOP - 4}" fill="none" stroke="${SILK}" stroke-width="4" stroke-dasharray="8 5"/>
+<g transform="translate(610 120)"><circle r="11" fill="none" stroke="${SILK}" stroke-width="2"/><path id="sV1x" d="M-7 -7L7 7M7 -7L-7 7" stroke="${SILK}" stroke-width="2"/><path d="M0 -11V-20M-8 -20H8" stroke="${SILK}" stroke-width="2"/></g>${T(610, 92, 'V1', { s: 13, w: 700 })}
+${led('Q0.3', 630, 50, '', 'amber')}${T(600, 28, 'FILLING', { s: 10 })}${T(650, 54, 'D2', { s: 7.5, a: 'start' })}
+<path data-pipe="drain" d="M${HX1 - 18} ${HMID + 18}V320H650" fill="none" stroke="${SILK}" stroke-width="4" stroke-dasharray="8 5"/>
+<g transform="translate(612 320)"><circle r="11" fill="none" stroke="${SILK}" stroke-width="2"/><path id="sV2x" d="M-7 -7L7 7M7 -7L-7 7" stroke="${SILK}" stroke-width="2"/><path d="M0 -11V-20M-8 -20H8" stroke="${SILK}" stroke-width="2"/></g>${T(612, 292, 'V2', { s: 13, w: 700 })}
+${led('Q0.2', 626, 360, '', 'amber')}${T(612, 392, 'DRAINING', { s: 10 })}${T(646, 364, 'D3', { s: 7.5, a: 'start' })}
+${['RL1', 'RL2'].map((l, i) => `<rect data-relay="Q0.${i ? 4 : 0}" x="120" y="${416 + i * 70}" width="70" height="58" rx="3" fill="#141414" stroke="#000" stroke-width="2"/>` + T(155, 444 + i * 70, l, { s: 10, c: '#bbb' }) + `<text data-relt="Q0.${i ? 4 : 0}" x="155" y="${458 + i * 70}" font-size="8" fill="#777" text-anchor="middle" font-family="${MONO}">%Q0.${i ? 4 : 0}</text>`).join('')}
+${led('Q0.0', 262, 410, 'Mixing', 'red', { s: 10 })}<rect x="300" y="396" width="40" height="40" rx="2" fill="#24a35a" stroke="#0f4f2a"/><circle cx="320" cy="408" r="4" fill="#8f9a95"/><circle cx="320" cy="424" r="4" fill="#8f9a95"/>${T(350, 420, 'MIX', { s: 8, a: 'start' })}
+<rect x="30" y="500" width="30" height="36" rx="3" fill="#1f7a3a" stroke="#0d3d1b"/><circle cx="45" cy="511" r="5" fill="#9aa5a0"/><circle cx="45" cy="526" r="5" fill="#9aa5a0"/>${T(68, 514, 'GND/24V', { s: 8, a: 'start' })}${T(68, 529, 'To PLC', { s: 8, a: 'start' })}
+<rect x="244" y="452" width="420" height="136" rx="3" fill="none" stroke="${SILK}" stroke-width="1.2"/>
+${btn('I0.0', 286, 510, 'START')}${btn('I0.1', 356, 510, 'STOP')}${btn('I0.2', 426, 510, 'RESET')}${T(356, 576, '%I0.0 · %I0.1 · %I0.2 (all NO)', { s: 7.5, c: '#f3c9c2' })}
+${led('Q0.1', 492, 500, 'END', 'red', { s: 10 })}
+<g id="sSndP"><circle cx="596" cy="518" r="46" fill="#7f1d1d"/><circle cx="596" cy="518" r="42" fill="#dc2626" stroke="#450a0a" stroke-width="2"/><circle cx="596" cy="518" r="8" fill="#450a0a"/></g>
+<path id="sWaveP" d="M650 498q10 20 0 40M660 488q16 30 0 60" stroke="#ffb000" stroke-width="3" fill="none" opacity="0"/>
+${T(596, 582, 'Sounder · %Q0.4', { s: 9 })}
+</svg>`;
+  }
+  // 3D-printed silo geometry
+  const CX = 245, RX = 130, RY = 26, TOP = 130, BOT = 420;
+  function bricks() {
+    let s = ''; const rows = 6, h = (BOT - TOP - 40) / rows;
+    for (let i = 0; i < rows; i++) {
+      const y = TOP + 40 + i * h;
+      s += `<path d="M${CX - RX} ${y}Q${CX} ${y + RY * 0.9} ${CX + RX} ${y}" stroke="#2f3d4f" stroke-width="2.5" fill="none" opacity=".55"/>`;
+      const off = i % 2 ? 0.5 : 0;
+      for (let k = -2; k <= 2; k++) {
+        const f = (k + off) / 2.6; if (Math.abs(f) > 0.95) continue;
+        const x = CX + f * RX, yy = y + RY * 0.9 * (1 - f * f) * 0.95;
+        s += `<path d="M${x.toFixed(1)} ${yy.toFixed(1)}v${(h - 2).toFixed(1)}" stroke="#2f3d4f" stroke-width="2.5" opacity=".5"/>`;
+      }
+    }
+    return s;
+  }
+  function siloSVG() {
+    return `<svg viewBox="0 0 680 600" role="img" aria-label="3D-printed mixing silo with fill and drain valves">
+<defs><linearGradient id="sBody" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#3b4a5e"/><stop offset=".35" stop-color="#6b7f98"/><stop offset=".6" stop-color="#58697f"/><stop offset="1" stop-color="#2f3b4b"/></linearGradient>
+<linearGradient id="sLiqG" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#6d28d9"/><stop offset=".5" stop-color="#a78bfa"/><stop offset="1" stop-color="#5b21b6"/></linearGradient>
+<clipPath id="sCut"><rect x="${CX - RX}" y="${TOP}" width="${2 * RX}" height="${BOT - TOP + RY}"/></clipPath></defs>
+<rect x="4" y="4" width="672" height="592" rx="12" fill="#efe9df"/><path d="M4 500H676V584Q676 596 664 596H16Q4 596 4 584Z" fill="#e2d6c2"/>
+${T(24, 34, 'Mixing silo (3D-printed model)', { s: 16, c: '#1f2937', a: 'start', f: SANS, w: 600 })}
+<ellipse cx="${CX}" cy="${BOT + 6}" rx="${RX + 24}" ry="${RY + 8}" fill="#000" opacity=".12"/>
+<path d="M${CX - RX} ${TOP}V${BOT}A${RX} ${RY} 0 0 0 ${CX + RX} ${BOT}V${TOP}" fill="url(#sBody)"/>
+${bricks()}
+<g opacity=".92"><path id="sWin" d="M${CX - 70} ${TOP + 50}V${BOT - 24}A70 14 0 0 0 ${CX + 70} ${BOT - 24}V${TOP + 50}A70 14 0 0 0 ${CX - 70} ${TOP + 50}Z" fill="#1e293b" stroke="#94a3b8" stroke-width="2"/></g>
+<clipPath id="sWinClip"><path d="M${CX - 68} ${TOP + 52}V${BOT - 24}A68 13 0 0 0 ${CX + 68} ${BOT - 24}V${TOP + 52}Z"/></clipPath>
+<g clip-path="url(#sWinClip)"><rect id="sLiqT" x="${CX - 70}" y="${BOT}" width="140" height="0" fill="url(#sLiqG)" opacity=".9"/><ellipse id="sSurfT" cx="${CX}" cy="${BOT}" rx="68" ry="10" fill="#c4b5fd" opacity="0"/>
+<g id="sSwirl" opacity="0"><path d="M${CX - 40} 0q20 -8 40 0t40 0" stroke="#ede9fe" stroke-width="2" fill="none"/><path d="M${CX - 50} 18q25 -8 50 0t50 0" stroke="#ede9fe" stroke-width="2" fill="none" opacity=".6"/></g>
+<g id="sPropT" transform="translate(${CX} ${BOT - 34})"></g><path d="M${CX} ${BOT - 34}V${BOT}" stroke="#cbd5e1" stroke-width="5"/></g>
+<text x="${CX}" y="${TOP + 42}" font-size="10" fill="#e2e8f0" text-anchor="middle" font-family="${MONO}">cut-away view</text>
+<ellipse cx="${CX}" cy="${TOP}" rx="${RX}" ry="${RY}" fill="#28323f" stroke="#7b8ea6" stroke-width="4"/><ellipse cx="${CX}" cy="${TOP}" rx="${RX - 8}" ry="${RY - 5}" fill="#1b2430"/>
+${[['S1', MS.S1, 'full', 'I0.3', 'Float Full'], ['S2', MS.S2, 'empty', 'I0.4', 'Float Empty']].map(([n, L, k, a, nm]) => { const y = BOT - 24 - L * (BOT - 24 - TOP - 52); return `<path d="M${CX - RX - 4} ${y}H${CX - 66}" stroke="#e2e8f0" stroke-width="4"/><g data-fl="${k}"><circle cx="${CX - 56}" cy="${y}" r="8" fill="#facc15" stroke="#854d0e"/></g><rect x="${CX - RX - 54}" y="${y - 12}" width="48" height="24" rx="4" fill="#334155"/><circle data-sdot="${k}" cx="${CX - RX - 42}" cy="${y}" r="5" fill="#4b5652"/>${T(CX - RX - 22, y + 4, n, { s: 11, w: 700, c: '#fff' })}${T(CX - RX - 30, y + 26, '%' + a + ' ' + nm, { s: 8.5, c: '#334155' })}`; }).join('')}
+<path data-pipe="fill" d="M24 80H${CX + 40}V${TOP - 8}" fill="none" stroke="#94a3b8" stroke-width="9" stroke-dasharray="12 6"/>
+<g transform="translate(140 80)"><rect x="-20" y="-14" width="40" height="28" rx="4" fill="#475569"/><rect x="-12" y="-34" width="24" height="18" rx="3" fill="#1f2937"/><circle id="sV1sol" cx="0" cy="-25" r="5" fill="#334155"/><path id="sV1t" d="M-12 0H12" stroke="#fde68a" stroke-width="4"/></g>${T(170, 60, 'V1 Fill · %Q0.3', { s: 10, c: '#1f2937', a: 'start' })}
+<path id="sPour" d="M${CX + 40} ${TOP - 8}V${BOT}" stroke="#a78bfa" stroke-width="7" stroke-dasharray="10 8" opacity="0"/>
+<path data-pipe="drain" d="M${CX + RX} ${BOT - 30}H${CX + RX + 110}V560" fill="none" stroke="#94a3b8" stroke-width="9" stroke-dasharray="12 6"/>
+<g transform="translate(${CX + RX + 60} ${BOT - 30})"><rect x="-20" y="-14" width="40" height="28" rx="4" fill="#475569"/><rect x="-12" y="-34" width="24" height="18" rx="3" fill="#1f2937"/><circle id="sV2sol" cx="0" cy="-25" r="5" fill="#334155"/><path id="sV2t" d="M-12 0H12" stroke="#fde68a" stroke-width="4"/></g>${T(CX + RX + 60, BOT + 4, 'V2 Drain · %Q0.2', { s: 10, c: '#1f2937' })}
+<g transform="translate(${CX} ${BOT + 52})"><rect x="-34" y="-18" width="68" height="36" rx="6" fill="#334155"/><circle r="12" fill="#1f2937"/><g id="sMotT"><path d="M0 -10V10M-10 0H10" stroke="#e5e7eb" stroke-width="2"/></g></g>${T(CX, BOT + 86, 'Mixer motor · %Q0.0', { s: 10, c: '#1f2937' })}
+<rect x="500" y="130" width="164" height="300" rx="10" fill="#fff" stroke="#cbd5e1"/>${T(582, 152, 'Panel', { s: 12, c: '#334155', f: SANS, w: 600 })}
+${[['Q0.3', 'Filling', 'amber', 180], ['Q0.0', 'Mixing', 'red', 214], ['Q0.2', 'Draining', 'amber', 248], ['Q0.1', 'END', 'red', 282]].map(([a, l, c, y]) => led(a, 526, y, '', c, { r: 10, ring: '#334155', ac: '#64748b' }) + T(546, y + 4, l, { s: 11, a: 'start', c: '#1f2937', f: SANS })).join('')}
+<g transform="translate(624 230)"><circle id="sSndT" r="22" fill="#7f1d1d" stroke="#450a0a" stroke-width="2"/><path id="sWaveT" d="M28 -12q8 12 0 24M36 -20q14 20 0 40" stroke="#f59e0b" stroke-width="3" fill="none" opacity="0"/></g>${T(624, 270, 'Sounder', { s: 9, c: '#1f2937' })}
+${btn('I0.0', 534, 340, 'START', { col: '#16a34a', dark: '#14532d', round: true, w: 34, c: '#1f2937' })}${btn('I0.1', 582, 340, 'STOP', { col: '#dc2626', dark: '#7f1d1d', round: true, w: 34, c: '#1f2937' })}${btn('I0.2', 630, 340, 'RESET', { col: '#e2e8f0', dark: '#475569', round: true, w: 34, c: '#1f2937' })}
+<text id="sLvlT" x="582" y="412" font-size="11" fill="#334155" text-anchor="middle" font-family="${MONO}">Level 0 %</text>
+</svg>`;
+  }
+  function propeller(ang, r, col, hub) {
+    return [0, 120, 240].map(a => `<ellipse rx="${r}" ry="${r * 0.32}" cx="${r * 0.9}" cy="0" transform="rotate(${(a + ang).toFixed(1)})" fill="${col}" opacity=".75"/>`).join('') + `<circle r="${r * 0.42}" fill="${hub}"/>`;
+  }
+  function draw() {
+    const L = plant.level, full = plant.full(), empty = plant.empty();
+    const lp = $('sLiqP');
+    if (lp) {
+      const y = lvlY(L); lp.setAttribute('y', y.toFixed(1)); lp.setAttribute('height', (HBOT - y + 4).toFixed(1));
+      $('sSurfP').setAttribute('d', L > 0.005 ? `M${HX0} ${y.toFixed(1)}H${HX1}` : '');
+      $('sPropP').innerHTML = `<g transform="scale(1 .35)">${propeller(plant.ang, 13, SILK, SILK)}</g>`;
+      $('sV1x').setAttribute('d', plant.fill ? 'M0 -8V8' : 'M-7 -7L7 7M7 -7L-7 7'); $('sV2x').setAttribute('d', plant.drain ? 'M0 -8V8' : 'M-7 -7L7 7M7 -7L-7 7');
+      const on = plant.snd && beat % 1 < 0.5; $('sWaveP').setAttribute('opacity', plant.snd ? (on ? '1' : '.4') : '0');
+    }
+    const lt = $('sLiqT');
+    if (lt) {
+      const top = TOP + 52, bot = BOT - 24, y = bot - L * (bot - top);
+      lt.setAttribute('y', y.toFixed(1)); lt.setAttribute('height', (BOT - y + 20).toFixed(1));
+      const sf = $('sSurfT'); sf.setAttribute('cy', y.toFixed(1)); sf.setAttribute('opacity', L > 0.01 ? '.9' : '0');
+      const sw = $('sSwirl'); sw.setAttribute('opacity', plant.mix && L > 0.05 ? '1' : '0'); sw.setAttribute('transform', `translate(${(Math.sin(beat * 6) * 10).toFixed(1)} ${(y + 18).toFixed(1)})`);
+      $('sPropT').innerHTML = `<g transform="scale(1 .42)">${propeller(plant.ang, 26, '#e2e8f0', '#f5b301')}</g>`;
+      $('sMotT').setAttribute('transform', `rotate(${plant.mix ? plant.ang : 0})`);
+      $('sPour').setAttribute('opacity', plant.fill && !plant.manual ? '.9' : '0'); $('sPour').setAttribute('stroke-dashoffset', (-flow).toFixed(1));
+      $('sPour').setAttribute('d', `M${CX + 40} ${TOP - 8}V${y.toFixed(1)}`);
+      [['sV1t', 'sV1sol', plant.fill], ['sV2t', 'sV2sol', plant.drain]].forEach(([t, s, o]) => { $(t).setAttribute('d', o ? 'M0 -12V12' : 'M-12 0H12'); $(s).setAttribute('fill', o ? '#fde047' : '#334155'); });
+      $('sSndT').setAttribute('fill', plant.snd ? '#ef4444' : '#7f1d1d'); $('sWaveT').setAttribute('opacity', plant.snd ? (beat % 1 < 0.5 ? '1' : '.4') : '0');
+      document.querySelectorAll('[data-fl]').forEach(g => { const k = g.dataset.fl, Ls = k === 'full' ? MS.S1 : MS.S2; const lifted = plant.manual ? (k === 'full' ? full : !empty) : L >= Ls; g.setAttribute('transform', lifted ? 'translate(0 -6)' : 'translate(0 6)'); });
+      $('sLvlT').textContent = plant.manual ? 'Floats set by hand' : 'Level ' + Math.round(L * 100) + ' %';
+    }
+    document.querySelectorAll('[data-pipe]').forEach(p => { const on = plant[p.dataset.pipe] && !plant.manual; const pcb = p.closest('svg').getAttribute('aria-label').startsWith('Mixing silo board'); p.setAttribute('stroke', on ? (pcb ? '#c4b5fd' : '#a78bfa') : (pcb ? SILK : '#94a3b8')); p.setAttribute('stroke-dashoffset', on ? (-flow).toFixed(1) : '0'); });
+    document.querySelectorAll('[data-sdot]').forEach(c => { const v = c.dataset.sdot === 'full' ? full : empty; c.setAttribute('fill', v ? '#2bd96b' : '#4b5652'); });
+    document.querySelectorAll('[data-sw]').forEach(g => { const v = plant.manual ? plant.sw[g.dataset.sw] : (g.dataset.sw === 'full' ? full : empty); g.querySelector('.knob').setAttribute('y', String(+g.querySelector('rect').getAttribute('y') + (v ? 3 : 25))); });
+    document.querySelectorAll('[data-swt]').forEach(t => { const v = t.dataset.swt === 'full' ? full : empty; t.textContent = v ? 'ON' : 'OFF'; t.setAttribute('fill', v ? '#86efac' : SILK); });
+    let w = msg;
+    if (plant.spill > 0.3) w = 'The silo is overflowing: V1 is still open with the tank full.';
+    else if (plant.dry > 0.3) w = 'The mixer is running dry: the liquid is below S2.';
+    else if (plant.both) w = 'V1 and V2 are both open: liquid is going straight through.';
+    else if (plant.jam && !plant.manual) w = w || 'Float S1 is jammed: Float Full will never come on, so the fill watchdog should trip.';
+    else if (plant.manual) w = w || 'Float switches set by hand: click SW1 and SW2 on the board. The valves do not change the level.';
+    const wb = $('sWarn'); if (wb) { wb.textContent = w; wb.hidden = !w; }
+  }
+  function tick(dt, q, inputs, running) {
+    dt = Math.min(dt, 0.25);
+    if (!running) { plant.feed(inputs); plant.step(dt, () => false); }
+    flow = (flow + dt * 40) % 1000; beat = (beat + dt * 2) % 1000;
+    if (msgT > 0) { msgT -= dt; if (msgT <= 0) msg = ''; }
+    draw();
+    if (typeof inputs === 'object') document.querySelectorAll('[data-term^="I0"]').forEach(c => c.setAttribute('fill', inputs[c.dataset.term] ? '#2bd96b' : '#4b5652'));
+  }
+  function update(q) {
+    document.querySelectorAll('[data-led]').forEach(c => { const on = q(c.dataset.led); c.setAttribute('fill', on ? c.dataset.on : c.dataset.off); c.setAttribute('filter', on ? 'url(#sglow)' : ''); });
+    document.querySelectorAll('[data-term^="Q"]').forEach(c => c.setAttribute('fill', q(c.dataset.term) ? '#2bd96b' : '#4b5652'));
+    document.querySelectorAll('[data-relay]').forEach(r => r.setAttribute('stroke', q(r.dataset.relay) ? '#ffb000' : '#000'));
+    document.querySelectorAll('[data-relt]').forEach(t => { const on = q(t.dataset.relt); t.textContent = on ? 'ON' : '%' + t.dataset.relt; t.setAttribute('fill', on ? '#ffb000' : '#777'); });
+    const s = $('sSndP'); if (s) s.setAttribute('filter', q('Q0.4') ? 'url(#sglow)' : '');
+  }
+  function render(card, board, si, actions = {}) {
+    setIn = si; held = {};
+    card.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px"><h2 style="margin:0">${esc(board.name)}</h2>
+<div class="seg" role="group" aria-label="View" style="min-width:210px"><button type="button" data-sview="p" aria-pressed="${view === 'p'}">PCB board</button><button type="button" data-sview="s" aria-pressed="${view === 's'}">Silo</button></div></div>
+<div id="sWrapP"${view === 'p' ? '' : ' hidden'}>${pcbSVG()}</div><div id="sWrapS"${view === 's' ? '' : ' hidden'}>${siloSVG()}</div>
+<div id="sWarn" role="status" hidden style="margin-top:8px;padding:8px 12px;border-radius:8px;background:#111827;color:#fde68a;font-size:14px"></div>
+<div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:10px">
+<label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="sManual"${plant.manual ? ' checked' : ''}> Set the float switches by hand (as on the board)</label>
+<label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="sJam"${plant.jam ? ' checked' : ''}> Jam float S1 (never reads full)</label></div>
+<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px">
+<button class="btn" id="sEmpty" type="button">Empty silo &amp; restart PLC</button>
+<label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="sLatch"> Latch buttons: click once to hold, again to release</label></div>
+<p class="small" style="margin:8px 0 0">V1 fills from S2 to S1 in about ${Math.round((MS.S1 - MS.S2) / MS.FILL)} s (about ${Math.round(MS.S1 / MS.FILL)} s from empty), and V2 drains from S1 to S2 in about ${Math.round((MS.S1 - MS.S2) / MS.DRAIN)} s. Float Full (I0.3) is ON when the liquid reaches S1. Float Empty (I0.4) is ON when the liquid is below S2. Start, Stop and Reset are all normally open.</p>`;
+    card.querySelectorAll('[data-sview]').forEach(b => b.onclick = () => {
+      view = b.dataset.sview; $('sWrapP').hidden = view !== 'p'; $('sWrapS').hidden = view !== 's';
+      card.querySelectorAll('[data-sview]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+    });
+    const show = a => card.querySelectorAll(`[data-in="${a}"]`).forEach(g => {
+      const top = g.querySelector('.top');
+      if (top.tagName === 'rect') { const y0 = +top.dataset.y; top.setAttribute('y', held[a] ? y0 + 2 : y0); }
+      top.setAttribute('opacity', held[a] ? '.7' : '1');
+      g.querySelector('.ring').setAttribute('opacity', held[a] && $('sLatch').checked ? '1' : '0');
+    });
+    const put = (a, v) => { held[a] = v; setIn(a, v); show(a); };
+    card.querySelectorAll('[data-in]').forEach(g => {
+      const a = g.dataset.in;
+      const down = () => { if ($('sLatch').checked) put(a, !held[a]); else put(a, true); };
+      const up = () => { if (!$('sLatch').checked) put(a, false); };
+      g.addEventListener('pointerdown', e => { e.preventDefault(); try { g.setPointerCapture(e.pointerId); } catch (x) { } down(); });
+      ['pointerup', 'pointercancel'].forEach(ev => g.addEventListener(ev, up));
+      g.addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); down(); } });
+      g.addEventListener('keyup', e => { if (e.key === ' ' || e.key === 'Enter') up(); });
+    });
+    card.querySelectorAll('[data-sw]').forEach(g => {
+      const flip = () => { if (!plant.manual) { msg = 'Tick "Set the float switches by hand" to use SW1 and SW2.'; msgT = 3; return; } plant.sw[g.dataset.sw] = !plant.sw[g.dataset.sw]; draw(); };
+      g.addEventListener('click', flip); g.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); flip(); } });
+    });
+    $('sLatch').onchange = () => { if (!$('sLatch').checked) for (const a in held) if (held[a]) put(a, false); };
+    $('sManual').onchange = () => { plant.manual = $('sManual').checked; if (plant.manual) plant.sw = { full: plant.level >= MS.S1, empty: plant.level < MS.S2 }; draw(); };
+    $('sJam').onchange = () => { plant.jam = $('sJam').checked; draw(); };
+    $('sEmpty').onclick = () => { const m = plant.manual, j = plant.jam; plant = new SiloPlant(); plant.manual = m; plant.jam = j; if (actions.restart) actions.restart(); draw(); };
+    draw();
+  }
+  return { render, update, tick, reset: () => { const m = plant.manual, j = plant.jam, L = plant.level, sw = plant.sw; plant = new SiloPlant(); plant.manual = m; plant.jam = j; plant.level = L; plant.sw = { ...sw }; }, get plant() { return plant; } };
+})();
+const BOARD_VIEWS = { silo: SV };
+
+{
+const store = {
+  get(k) { try { return JSON.parse(localStorage.getItem('plcgym-cyc.' + k)); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem('plcgym-cyc.' + k, JSON.stringify(v)); } catch (e) { } }
+};
+const TUTOR = location.hash === '#tutor';
+const CONTACTS = ['NO', 'NC', 'P', 'N', 'CMP'], COILS = ['=', 'S', 'R'], BOXES = ['TON', 'TOF', 'TP', 'TONR', 'CTU', 'CTD', 'CTUD', 'NORM_X', 'SCALE_X'];
+const CNAME = { NO: '–| |–  Normally open', NC: '–|/|–  Normally closed', P: '–|P|–  Positive edge', N: '–|N|–  Negative edge', CMP: 'Comparator' };
+const CSHORT = { NO: '| |', NC: '|/|', P: '|P|', N: '|N|', CMP: 'CMP' };
+
+let scen, board, prog, plc = null, running = false, speed = 1, undoStack = [], sel = null;
+const inputs = {};
+let passed = store.get('passed') || {};
+
+function curFault() { try { const v = +localStorage.getItem('plcgym-cyc.fault.' + scen.id); const r = localStorage.getItem('plcgym-cyc.fault.' + scen.id); return r !== null && v >= -1 && v < FAULTS.length ? v : -1; } catch (e) { return -1; } }
+function faultProg(i) { return i < 0 ? MODELS[scen.id]() : FAULTS[i].make(); }
+function starter(id) {
+  if (typeof PAGE_STARTERS !== 'undefined' && PAGE_STARTERS[id]) return PAGE_STARTERS[id]();
+  if (id === 'TL1') return { networks: [{ title: 'Start in Red', comment: '', groups: [{ branches: [[{ t: 'NO', op: 'M1.0' }]] }], coils: [{ type: 'S', op: 'M0.0' }], box: null }], mtags: { 'M0.0': 'State Red' } };
+  if (scen && scen.fault) return faultProg(curFault());
+  return { networks: [], mtags: {} };
+}
+function save() { store.set('prog.' + scen.id, prog); }
+function pushUndo() { undoStack.push(JSON.stringify(prog)); if (undoStack.length > 60) undoStack.shift(); }
+function mutate(fn) { pushUndo(); fn(); save(); renderNets(); renderTags(); }
+function setProg(p) { pushUndo(); prog = p; prog.mtags = prog.mtags || {}; save(); restartIfRunning(); renderNets(); renderTags(); }
+function restartIfRunning() { if (running) plc = new PLC(prog); }
+
+// ---------- operands ----------
+function tagOf(op) {
+  if (!op) return '';
+  const io = board.inputs.concat(board.outputs, board.analog || []).find(x => x.addr === op);
+  if (io) return io.name;
+  if (SYS[op]) return SYS[op];
+  return (prog.mtags || {})[op] || '';
+}
+function opLines(op) {
+  if (!op) return ['<??.?>', ''];
+  if (isMember(op)) { const [n, m] = op.split('.'); return ['"' + n + '"', '.' + m]; }
+  const t = tagOf(op); return ['%' + op, t ? '"' + t + '"' : ''];
+}
+function shortOp(op) { if (!op) return '—'; if (isMember(op)) return op.replace('IEC_Timer_', 'T').replace('IEC_Counter_', 'C').replace('_DB', ''); return '%' + op + (tagOf(op) ? ' ' + tagOf(op) : ''); }
+function instList() { return prog.networks.filter(n => hasInst(n.box)).map(n => n.box); }
+function mList() { const r = []; for (const b of [0, 2, 3, 10]) for (let i = 0; i < 8; i++) r.push('M' + b + '.' + i); return r; }
+const MDS = ['MD10', 'MD14', 'MD18', 'MD22'];
+function valueOptions(cur, withInst) {
+  const o = [];
+  if (withInst) instList().forEach(b => o.push([b.inst + '.' + (BOX_KIND[b.type] === 'T' ? 'ET' : 'CV'), '"' + b.inst + '".' + (BOX_KIND[b.type] === 'T' ? 'ET' : 'CV')]));
+  (board.analog || []).forEach(a => o.push([a.addr, '%' + a.addr + '  ' + a.name + ' (Int)']));
+  if ((board.analog || []).length || scen.allow.includes('NORM_X')) MDS.forEach(m => o.push([m, '%' + m + (prog.mtags[m] ? '  ' + prog.mtags[m] : '') + ' (Real)']));
+  return (cur ? '' : '<option value="" selected disabled>Choose…</option>') + o.map(([v, t]) => `<option value="${v}"${v === cur ? ' selected' : ''}>${esc(t)}</option>`).join('');
+}
+function bitOptions(cur, mode) { // mode: contact | coil | pin
+  const grp = (label, items) => items.length ? `<optgroup label="${label}">${items.map(([v, t]) => `<option value="${v}"${v === cur ? ' selected' : ''}>${esc(t)}</option>`).join('')}</optgroup>` : '';
+  let h = mode === 'pin' ? `<option value=""${!cur ? ' selected' : ''}>(not connected)</option>` : (!cur ? '<option value="" selected disabled>Choose an address…</option>' : '');
+  if (mode !== 'coil') h += grp('Inputs', board.inputs.map(i => [i.addr, '%' + i.addr + '  ' + i.name]));
+  h += grp('Outputs', board.outputs.map(o => [o.addr, '%' + o.addr + '  ' + o.name]));
+  h += grp('Memory bits', mList().map(m => [m, '%' + m + (prog.mtags[m] ? '  ' + prog.mtags[m] : '')]));
+  if (mode !== 'coil') {
+    h += grp('System memory', Object.entries(SYS).map(([a, n]) => [a, '%' + a + '  ' + n]));
+    const mem = [];
+    for (const b of instList()) (BOX_KIND[b.type] === 'T' ? ['Q'] : ['QU', 'QD']).forEach(m => mem.push([b.inst + '.' + m, '"' + b.inst + '".' + m]));
+    h += grp('Timer / counter bits', mem);
+  }
+  const all = h.includes(`value="${cur}"`);
+  if (cur && !all) h += `<option value="${esc(cur)}" selected>${esc(cur)}</option>`;
+  return h;
+}
+function nextInst(kind) {
+  const pre = kind === 'T' ? 'IEC_Timer_' : 'IEC_Counter_';
+  const used = new Set(instList().map(b => b.inst));
+  let i = 0; while (used.has(pre + i + '_DB')) i++;
+  return pre + i + '_DB';
+}
+const allowC = () => CONTACTS.filter(c => scen.allow.includes(c));
+const allowCoil = () => COILS.filter(c => scen.allow.includes(c));
+const allowBox = () => BOXES.filter(c => scen.allow.includes(c));
+const newEl = () => allowC()[0] === 'CMP' ? { t: 'CMP', cmp: '>=', a: '', b: 'T#0S' } : { t: allowC()[0] || 'NO', op: '' };
+
+// ---------- ladder rendering ----------
+const CW = 118, CMPW = 150, RH = 88, SG = 30, JW = 12, Y0 = 56, RAIL = 12, BW = 132;
+const ew = el => el.t === 'CMP' ? CMPW : CW;
+function L(x1, y1, x2, y2, p) {
+  if (!running || p === undefined) return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="var(--wire)" stroke-width="1.6"/>`;
+  return p ? `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="var(--flow)" stroke-width="3"/>`
+    : `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="var(--noflow)" stroke-width="1.6" stroke-dasharray="5 4"/>`;
+}
+const T = (x, y, s, cls = '', anchor = 'middle', fill = 'var(--ink)', size = 11) => `<text x="${x}" y="${y}" text-anchor="${anchor}" font-size="${size}" fill="${fill}" class="${cls}" font-family="IBM Plex Mono,monospace">${esc(s)}</text>`;
+const slot = (cx, cy, k, title) => `<g class="slot" data-k="${k}" tabindex="0" role="button" aria-label="${title}"><title>${title}</title><circle cx="${cx}" cy="${cy}" r="9" stroke-width="1.5"/><path d="M${cx - 4} ${cy}h8M${cx} ${cy - 4}v8" stroke="var(--teal)" stroke-width="1.8"/></g>`;
+function drawEl(el, x, y, k, mon) {
+  const w = ew(el), cx = x + w / 2, m = mon.get(el) || {};
+  const pIn = running ? m.in : undefined, pOut = running ? m.out : undefined;
+  const on = running && m.c, col = on ? 'var(--flow)' : 'var(--wire)';
+  let s = `<g class="el${sel === k ? ' sel' : ''}" data-k="${k}" tabindex="0" role="button"><rect class="hit" x="${x + 4}" y="${y - 50}" width="${w - 8}" height="72" rx="7" fill="transparent" stroke="transparent"/>`;
+  if (el.t === 'CMP') {
+    s += L(x, y, cx - 30, y, pIn) + L(cx + 30, y, x + w, y, pOut);
+    s += `<rect x="${cx - 30}" y="${y - 17}" width="60" height="34" rx="3" fill="${on ? 'rgb(22 163 74 / .15)' : 'var(--panel)'}" stroke="${col}" stroke-width="1.5"/>`;
+    s += T(cx, y + 1, el.cmp, '', 'middle', col, 14) + T(cx, y + 13, opType(el.a), '', 'middle', 'var(--mute)', 9);
+    const [a1, a2] = opLines(el.a);
+    s += T(cx, y - 37, el.a ? a1 : '<??.?>', '', 'middle', el.a ? 'var(--teal)' : 'var(--bad)', 10.5) + T(cx, y - 24, a2, '', 'middle', 'var(--ink)', 10.5);
+    s += T(cx, y + 32, el.b, '', 'middle', 'var(--ink)', 11);
+  } else {
+    s += L(x, y, cx - 7, y, pIn) + L(cx + 7, y, x + w, y, pOut);
+    s += `<path d="M${cx - 7} ${y - 13}v26M${cx + 7} ${y - 13}v26" stroke="${col}" stroke-width="2.4"/>`;
+    if (el.t === 'NC') s += `<path d="M${cx - 11} ${y + 11}L${cx + 11} ${y - 11}" stroke="${col}" stroke-width="1.8"/>`;
+    if (el.t === 'P' || el.t === 'N') s += T(cx, y + 4, el.t, '', 'middle', col, 12);
+    const [a1, a2] = opLines(el.op);
+    s += T(cx, y - 34, a1, '', 'middle', el.op ? 'var(--teal)' : 'var(--bad)', 10.5) + T(cx, y - 21, a2, '', 'middle', 'var(--ink)', 10.5);
+  }
+  return s + '</g>';
+}
+function drawCoil(c, cx, y, k, p) {
+  const col = running && p ? 'var(--flow)' : 'var(--wire)';
+  const [a1, a2] = opLines(c.op);
+  return `<g class="el${sel === k ? ' sel' : ''}" data-k="${k}" tabindex="0" role="button"><rect class="hit" x="${cx - 56}" y="${y - 50}" width="112" height="72" rx="7" fill="transparent" stroke="transparent"/>
+<path d="M${cx - 8} ${y - 13}Q${cx - 16} ${y} ${cx - 8} ${y + 13}M${cx + 8} ${y - 13}Q${cx + 16} ${y} ${cx + 8} ${y + 13}" fill="none" stroke="${col}" stroke-width="2.2"/>
+${c.type !== '=' ? T(cx, y + 4, c.type, '', 'middle', col, 12) : ''}${L(cx + 14, y, cx + 30, y, running ? p : undefined)}
+${T(cx, y - 34, a1, '', 'middle', c.op ? 'var(--teal)' : 'var(--bad)', 10.5)}${T(cx, y - 21, a2, '', 'middle', 'var(--ink)', 10.5)}</g>`;
+}
+function boxPins(b) {
+  switch (b.type) {
+    case 'NORM_X': case 'SCALE_X': return { l: [['EN'], ['MIN', b.min], ['VALUE', b.value], ['MAX', b.max]], r: [['ENO'], ['OUT']] };
+    case 'TONR': return { l: [['IN'], ['R', b.r], ['PT', b.pt]], r: [['Q'], ['ET']] };
+    case 'CTU': return { l: [['CU'], ['R', b.r], ['PV', b.pv]], r: [['Q'], ['CV']] };
+    case 'CTD': return { l: [['CD'], ['LD', b.ld], ['PV', b.pv]], r: [['Q'], ['CV']] };
+    case 'CTUD': return { l: [['CU'], ['CD', b.cd], ['R', b.r], ['LD', b.ld], ['PV', b.pv]], r: [['QU'], ['QD'], ['CV']] };
+    default: return { l: [['IN'], ['PT', b.pt]], r: [['Q'], ['ET']] };
+  }
+}
+function drawBox(b, bx, y, k, pIn, pOut) {
+  const pins = boxPins(b), rows = Math.max(pins.l.length, pins.r.length), h = 30 + rows * 22, top = y - 26;
+  const inst = plc && plc.inst[b.inst], X = BOX_KIND[b.type] === 'X';
+  let s = `<g class="el${sel === k ? ' sel' : ''}" data-k="${k}" tabindex="0" role="button"><rect class="hit" x="${bx - 60}" y="${top - 30}" width="${BW + 120}" height="${h + 36}" rx="7" fill="transparent" stroke="transparent"/>`;
+  if (!X) s += T(bx + BW / 2, top - 8, '"' + b.inst + '"', '', 'middle', 'var(--teal)', 10.5);
+  s += `<rect x="${bx}" y="${top}" width="${BW}" height="${h}" rx="3" fill="var(--panel)" stroke="var(--wire)" stroke-width="1.4"/>`;
+  s += T(bx + BW / 2, top + 16, b.type + (BOX_KIND[b.type] === 'T' ? '  Time' : X ? (b.type === 'NORM_X' ? '  Int→Real' : '  Real') : '  Int'), '', 'middle', 'var(--ink)', 12);
+  pins.l.forEach(([n, v], i) => {
+    const py = y + i * 22 + (i ? 4 : 0);
+    s += T(bx + 6, py + 4, n, '', 'start', 'var(--ink)', 10.5);
+    if (i) { s += `<line x1="${bx - 10}" y1="${py}" x2="${bx}" y2="${py}" stroke="var(--wire)"/>`; s += T(bx - 13, py + 4, v ? (['PT', 'PV', 'MIN', 'MAX'].includes(n) ? v : isWord(v) ? '%' + v : shortOp(v)) : '…', '', 'end', v ? 'var(--ink)' : 'var(--mute)', 10.5); }
+  });
+  pins.r.forEach(([n], i) => {
+    const py = y + i * 22 + (i ? 4 : 0);
+    s += T(bx + BW - 6, py + 4, n, '', 'end', 'var(--ink)', 10.5);
+    if (n === 'OUT') s += T(bx + BW + 8, py + 4, '%' + b.out + (running && plc ? ' = ' + (+(plc.words[b.out] || 0)).toFixed(3) : ''), '', 'start', running ? 'var(--flow)' : 'var(--ink)', 10.5);
+    else if (i && running && inst) {
+      const v = n === 'ET' ? fmtTime(inst.ET) : n === 'CV' ? inst.CV : (inst[n] ? 'TRUE' : 'FALSE');
+      s += T(bx + BW + 8, py + 4, v, '', 'start', 'var(--flow)', 10.5);
+    }
+  });
+  s += L(bx - 22, y, bx, y, pIn) + L(bx + BW, y, bx + BW + 22, y, pOut);
+  return s + '</g>';
+}
+function buildNet(n, ni) {
+  const mon = plc && running ? plc.mon : new Map();
+  let s = '', x = RAIL, rows = 1;
+  const pIn0 = running ? true : undefined;
+  let pPrev = pIn0;
+  for (let gi = 0; gi <= n.groups.length; gi++) {
+    s += L(x, Y0, x + SG, Y0, pPrev) + slot(x + SG / 2, Y0, 'ins:' + ni + ':' + gi, 'Insert contact');
+    x += SG;
+    if (gi === n.groups.length) break;
+    const g = n.groups[gi], gm = mon.get(g) || {}, nb = g.branches.length, multi = nb > 1;
+    rows = Math.max(rows, nb);
+    const lens = g.branches.map(b => b.reduce((a, e) => a + ew(e), 0));
+    const inner = Math.max(...lens, 0) + (multi ? SG : 0);
+    const xL = x + (multi ? JW : 0), xR = xL + inner;
+    if (multi) s += L(x, Y0, xL, Y0, running ? gm.in : undefined);
+    g.branches.forEach((br, bi) => {
+      const y = Y0 + bi * RH; let ex = xL;
+      br.forEach((el, ei) => { s += drawEl(el, ex, y, `el:${ni}:${gi}:${bi}:${ei}`, mon); ex += ew(el); });
+      if (multi) {
+        const bo = running ? mon.get(br) : undefined;
+        s += L(ex, y, xR, y, bo) + slot(xR - SG / 2, y, `app:${ni}:${gi}:${bi}`, 'Add contact in series on this branch');
+      }
+    });
+    if (multi) {
+      s += L(xL, Y0, xL, Y0 + (nb - 1) * RH, running ? gm.in : undefined) + L(xR, Y0, xR, Y0 + (nb - 1) * RH, running ? gm.out : undefined);
+      s += L(xR, Y0, xR + JW, Y0, running ? gm.out : undefined);
+    }
+    x = xR + (multi ? JW : 0);
+    pPrev = running ? gm.out : undefined;
+  }
+  const rlo = running ? mon.get(n) : undefined;
+  let src = x, cp = rlo, boxRows = 0;
+  if (n.box) {
+    const bx = x + 70, bm = mon.get(n.box) || {};
+    s += L(x, Y0, bx - 22, Y0, rlo) + drawBox(n.box, bx, Y0, 'box:' + ni, rlo, running ? bm.out : undefined);
+    src = bx + BW + 22; cp = running ? bm.out : undefined;
+    const pins = boxPins(n.box); boxRows = Math.max(pins.l.length, pins.r.length);
+  }
+  const avail = ($('nets').clientWidth || 700) - 4, j = Math.max(src + 30, avail - 150, 360), cx = j + 80, nc = n.coils.length;
+  s += L(src, Y0, j, Y0, cp);
+  n.coils.forEach((c, ci) => {
+    const y = Y0 + ci * RH;
+    s += L(j, y, cx - 12, y, cp) + drawCoil(c, cx, y, `coil:${ni}:${ci}`, cp);
+  });
+  if (nc > 1) s += L(j, Y0, j, Y0 + (nc - 1) * RH, cp);
+  const sy = nc ? Y0 + (nc - 1) * RH + 46 : Y0;
+  if (!nc) s += L(j, Y0, cx - 12, Y0, cp);
+  if (nc) s += `<path d="M${j} ${Y0 + (nc - 1) * RH}V${sy}H${cx - 10}" fill="none" stroke="var(--line)" stroke-dasharray="3 3"/>`;
+  s += slot(nc ? cx : cx, sy, 'addcoil:' + ni, 'Add coil');
+  const W = cx + 66, H = Math.max(Y0 + (rows - 1) * RH + 44, sy + 22, Y0 + boxRows * 22 + 24);
+  return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><line x1="${RAIL}" y1="8" x2="${RAIL}" y2="${H - 8}" stroke="var(--wire)" stroke-width="3"/>${s}</svg>`;
+}
+function renderNets() {
+  const box = $('nets');
+  if (!prog.networks.length) { box.innerHTML = `<div class="empty"><p>No networks yet.</p><button class="btn pri" data-a="addnet">+ Add your first network</button></div>`; return; }
+  const ab = allowBox();
+  box.innerHTML = prog.networks.map((n, ni) => `<div class="net"><div class="nethead"><b>Network ${ni + 1}:</b>
+<input type="text" data-title="${ni}" value="${esc(n.title)}" placeholder="Title / comment" aria-label="Network ${ni + 1} title">
+${!n.box && ab.length ? `<select data-addbox="${ni}" aria-label="Insert a box"><option value="">+ Box…</option>${ab.map(b => `<option>${b}</option>`).join('')}</select>` : ''}
+<button class="btn sm" data-a="up" data-n="${ni}" aria-label="Move up"${ni ? '' : ' disabled'}>↑</button><button class="btn sm" data-a="down" data-n="${ni}" aria-label="Move down"${ni < prog.networks.length - 1 ? '' : ' disabled'}>↓</button>
+<button class="btn sm" data-a="dup" data-n="${ni}">Copy</button><button class="btn sm" data-a="del" data-n="${ni}">Delete</button></div>
+<div class="ladder" data-ladder="${ni}">${buildNet(n, ni)}</div></div>`).join('');
+}
+function refreshLadders() {
+  document.querySelectorAll('[data-ladder]').forEach(d => { const ni = +d.dataset.ladder; if (prog.networks[ni]) d.innerHTML = buildNet(prog.networks[ni], ni); });
+}
+
+// ---------- popover editor ----------
+const pop = $('pop');
+function closePop() { pop.style.display = 'none'; sel = null; refreshLadders(); }
+function placePop(anchor) {
+  const r = anchor.getBoundingClientRect();
+  pop.style.display = 'block';
+  const w = pop.offsetWidth, h = pop.offsetHeight;
+  let left = Math.min(Math.max(8, r.left + window.scrollX), window.scrollX + document.documentElement.clientWidth - w - 8);
+  let top = r.bottom + window.scrollY + 6;
+  if (r.bottom + h + 12 > window.innerHeight && r.top - h - 6 > 0) top = r.top + window.scrollY - h - 6;
+  pop.style.left = left + 'px'; pop.style.top = top + 'px';
+}
+function getRef(k) {
+  const p = k.split(':'), ni = +p[1], n = prog.networks[ni];
+  if (p[0] === 'el') { const [gi, bi, ei] = p.slice(2).map(Number); return { n, ni, gi, bi, ei, g: n.groups[gi], br: n.groups[gi].branches[bi], el: n.groups[gi].branches[bi][ei] }; }
+  if (p[0] === 'coil') return { n, ni, ci: +p[2], c: n.coils[+p[2]] };
+  return { n, ni };
+}
+function openKey(k) {
+  const a = document.querySelector(`[data-k="${k}"]`);
+  sel = k; refreshLadders();
+  const anchor = document.querySelector(`[data-k="${k}"]`) || a;
+  const kind = k.split(':')[0];
+  if (kind === 'el') popEl(k); else if (kind === 'coil') popCoil(k); else if (kind === 'box') popBox(k);
+  placePop(anchor);
+  const f = pop.querySelector('select,input'); if (f) f.focus({ preventScroll: true });
+}
+function segBtns(list, cur, name, label) { return `<div class="seg" role="group" aria-label="${label}">${list.map(t => `<button type="button" data-${name}="${t}" aria-pressed="${t === cur}">${esc(CSHORT[t] || t)}</button>`).join('')}</div>`; }
+function mTagField(op) { return (/^M\d+\.\d$/.test(op || '') || /^MD\d+$/.test(op || '')) && !SYS[op] ? `<label for="pTag">Tag name for %${op}</label><input type="text" id="pTag" value="${esc(prog.mtags[op] || '')}" placeholder="e.g. State Red">` : ''; }
+function wireTag(op) { const t = $('pTag'); if (t) t.onchange = () => mutate(() => { const v = t.value.trim().slice(0, 24); if (v) prog.mtags[op] = v; else delete prog.mtags[op]; }); }
+function popEl(k) {
+  const r = getRef(k), el = r.el;
+  let h = `<label>Instruction</label>${segBtns(allowC(), el.t, 'ct', 'Instruction type')}<p class="small" style="margin:4px 0 0">${esc(CNAME[el.t] || '')}</p>`;
+  if (el.t === 'CMP') {
+    const ms = instList().length + (board.analog || []).length;
+    h += `<label for="pCmp">Comparison</label><select id="pCmp">${['==', '<>', '>=', '<=', '>', '<'].map(o => `<option${o === el.cmp ? ' selected' : ''}>${o}</option>`).join('')}</select>
+<label for="pA">IN1 (value to compare)</label><select id="pA">${valueOptions(el.a, true)}</select>
+${ms ? '' : '<p class="small">Add a timer or counter box first.</p>'}
+<label for="pB">IN2 (constant, ${opType(el.a)})</label><input type="text" id="pB" class="mono" value="${esc(el.b)}" placeholder="${{ Time: 'T#5S', Int: '10', Real: '3.0' }[opType(el.a)]}">${mTagField(el.a)}`;
+  } else {
+    h += `<label for="pOp">Address</label><select id="pOp">${bitOptions(el.op, 'contact')}</select>${mTagField(el.op)}`;
+  }
+  h += `<div class="row"><button class="btn sm" id="pOr">OR branch</button><button class="btn sm" id="pSer">Series after</button><button class="btn sm" id="pDel">Delete</button><button class="btn sm" id="pOk" style="margin-left:auto">Done</button></div>`;
+  pop.innerHTML = h;
+  pop.querySelectorAll('[data-ct]').forEach(b => b.onclick = () => {
+    const t = b.dataset.ct; if (t === el.t) return;
+    mutate(() => { if (t === 'CMP') { r.br[r.ei] = { t: 'CMP', cmp: '>=', a: '', b: 'T#0S' }; } else if (el.t === 'CMP') r.br[r.ei] = { t, op: '' }; else el.t = t; });
+    openKey(k);
+  });
+  if (el.t === 'CMP') {
+    $('pCmp').onchange = e => mutate(() => el.cmp = e.target.value);
+    $('pA').onchange = e => { mutate(() => { el.a = e.target.value; const t = opType(el.a); el.b = t === 'Time' ? (parseTime(el.b) != null ? el.b : 'T#5S') : t === 'Real' ? (isNaN(parseFloat(el.b)) || /T#/.test(el.b) ? '3.0' : el.b) : (/^-?\d+$/.test(el.b) ? el.b : '5'); }); openKey(k); };
+    wireTag(el.a);
+    $('pB').onchange = e => mutate(() => { let v = e.target.value.trim().toUpperCase(); if (/\.ET$/.test(el.a) && /^\d+(\.\d+)?$/.test(v)) v = 'T#' + v + 'S'; el.b = v; });
+  } else {
+    $('pOp').onchange = e => { mutate(() => el.op = e.target.value); openKey(k); };
+    wireTag(el.op);
+  }
+  $('pOr').onclick = () => { mutate(() => r.g.branches.push([newEl()])); openKey(`el:${r.ni}:${r.gi}:${r.g.branches.length - 1}:0`); };
+  $('pSer').onclick = () => {
+    if (r.g.branches.length === 1) { mutate(() => r.n.groups.splice(r.gi + 1, 0, { branches: [[newEl()]] })); openKey(`el:${r.ni}:${r.gi + 1}:0:0`); }
+    else { mutate(() => r.br.splice(r.ei + 1, 0, newEl())); openKey(`el:${r.ni}:${r.gi}:${r.bi}:${r.ei + 1}`); }
+  };
+  $('pDel').onclick = () => { mutate(() => { r.br.splice(r.ei, 1); if (!r.br.length) r.g.branches.splice(r.bi, 1); if (!r.g.branches.length) r.n.groups.splice(r.gi, 1); }); closePop(); };
+  $('pOk').onclick = closePop;
+}
+function popCoil(k) {
+  const r = getRef(k), c = r.c;
+  pop.innerHTML = `<label>Coil</label>${segBtns(allowCoil(), c.type, 'co', 'Coil type')}<p class="small" style="margin:4px 0 0">${{ '=': 'Assign: output follows the rung', S: 'Set: latches the bit on', R: 'Reset: turns the bit off' }[c.type]}</p>
+<label for="pOp">Address</label><select id="pOp">${bitOptions(c.op, 'coil')}</select>${mTagField(c.op)}
+<div class="row"><button class="btn sm" id="pDel">Delete</button><button class="btn sm" id="pOk" style="margin-left:auto">Done</button></div>`;
+  pop.querySelectorAll('[data-co]').forEach(b => b.onclick = () => { mutate(() => c.type = b.dataset.co); openKey(k); });
+  $('pOp').onchange = e => { mutate(() => c.op = e.target.value); openKey(k); };
+  wireTag(c.op);
+  $('pDel').onclick = () => { mutate(() => r.n.coils.splice(r.ci, 1)); closePop(); };
+  $('pOk').onclick = closePop;
+}
+function popBox(k) {
+  const r = getRef(k), b = r.n.box, kind = BOX_KIND[b.type];
+  const same = allowBox().filter(t => BOX_KIND[t] === kind);
+  if (kind === 'X') {
+    pop.innerHTML = `<label>Block</label>${segBtns(same, b.type, 'bt', 'Block type')}
+<label for="pMin">MIN</label><input type="text" id="pMin" class="mono" value="${esc(b.min)}">
+<label for="pVal">VALUE</label><select id="pVal">${valueOptions(b.value, false)}</select>
+<label for="pMax">MAX</label><input type="text" id="pMax" class="mono" value="${esc(b.max)}">
+<label for="pOut">OUT (Real)</label><select id="pOut">${MDS.map(m => `<option value="${m}"${m === b.out ? ' selected' : ''}>%${m}${prog.mtags[m] ? '  ' + esc(prog.mtags[m]) : ''}</option>`).join('')}</select>${mTagField(b.out)}
+<p class="small">${b.type === 'NORM_X' ? 'OUT = (VALUE − MIN) ÷ (MAX − MIN): turns a raw value into 0.0–1.0.' : 'OUT = VALUE × (MAX − MIN) + MIN: turns 0.0–1.0 into engineering units, e.g. bar.'} Runs while EN (the rung) is TRUE.</p>
+<div class="row"><button class="btn sm" id="pDel">Delete box</button><button class="btn sm" id="pOk" style="margin-left:auto">Done</button></div>`;
+    pop.querySelectorAll('[data-bt]').forEach(x => x.onclick = () => { mutate(() => b.type = x.dataset.bt); openKey(k); });
+    $('pMin').onchange = e => mutate(() => b.min = e.target.value.trim());
+    $('pMax').onchange = e => mutate(() => b.max = e.target.value.trim());
+    $('pVal').onchange = e => mutate(() => b.value = e.target.value);
+    $('pOut').onchange = e => { mutate(() => b.out = e.target.value); openKey(k); };
+    wireTag(b.out);
+    $('pDel').onclick = () => { mutate(() => r.n.box = null); closePop(); };
+    $('pOk').onclick = closePop;
+    return;
+  }
+  const pins = boxPins(b).l.slice(1).filter(p => !['PT', 'PV'].includes(p[0]));
+  pop.innerHTML = `<label>Block <span class="mono">"${esc(b.inst)}"</span></label>${segBtns(same, b.type, 'bt', 'Block type')}
+${kind === 'T' ? `<label for="pPT">PT — preset time</label><input type="text" id="pPT" class="mono" value="${esc(b.pt)}" placeholder="T#5S">`
+      : `<label for="pPV">PV — preset value</label><input type="text" id="pPV" class="mono" inputmode="numeric" value="${esc(b.pv)}" placeholder="10">`}
+${pins.map(([n]) => `<label for="pin${n}">${n} input</label><select id="pin${n}" data-pin="${n.toLowerCase()}">${bitOptions(b[n.toLowerCase()] || '', 'pin')}</select>`).join('')}
+<p class="small">${{ TON: 'Q turns on when IN has been on for PT.', TOF: 'Q stays on for PT after IN turns off.', TP: 'A rising edge on IN gives a pulse of length PT.', TONR: 'Like TON but keeps ET when IN turns off. R clears it.', CTU: 'Counts up on each rising edge of CU. Q when CV ≥ PV.', CTD: 'LD loads PV. Counts down on CD. Q when CV ≤ 0.', CTUD: 'CU counts up, CD counts down. QU when CV ≥ PV, QD when CV ≤ 0.' }[b.type]}</p>
+<div class="row"><button class="btn sm" id="pDel">Delete box</button><button class="btn sm" id="pOk" style="margin-left:auto">Done</button></div>`;
+  pop.querySelectorAll('[data-bt]').forEach(x => x.onclick = () => { mutate(() => b.type = x.dataset.bt); openKey(k); });
+  if ($('pPT')) $('pPT').onchange = e => mutate(() => { let v = e.target.value.trim().toUpperCase(); if (/^\d+(\.\d+)?$/.test(v)) v = 'T#' + v + 'S'; b.pt = v; });
+  if ($('pPV')) $('pPV').onchange = e => mutate(() => b.pv = e.target.value.trim());
+  pop.querySelectorAll('[data-pin]').forEach(s => s.onchange = () => mutate(() => b[s.dataset.pin] = s.value));
+  $('pDel').onclick = () => { mutate(() => r.n.box = null); closePop(); };
+  $('pOk').onclick = closePop;
+}
+
+// ---------- events: editor ----------
+$('nets').addEventListener('click', e => {
+  const a = e.target.closest('[data-a]');
+  if (a) {
+    const ni = +a.dataset.n, act = a.dataset.a, N = prog.networks;
+    if (act === 'addnet') addNet();
+    if (act === 'up') mutate(() => [N[ni - 1], N[ni]] = [N[ni], N[ni - 1]]);
+    if (act === 'down') mutate(() => [N[ni + 1], N[ni]] = [N[ni], N[ni + 1]]);
+    if (act === 'del') mutate(() => N.splice(ni, 1));
+    if (act === 'dup') mutate(() => { const c = JSON.parse(JSON.stringify(N[ni])); if (c.box) c.box.inst = nextInst(BOX_KIND[c.box.type]); N.splice(ni + 1, 0, c); });
+    return;
+  }
+});
+let openedAt = 0;
+$('nets').addEventListener('pointerdown', e => {
+  const g = e.target.closest('[data-k]'); if (!g || e.button > 0) return;
+  e.preventDefault(); openedAt = performance.now(); activate(g.dataset.k);
+});
+$('nets').addEventListener('keydown', e => { const g = e.target.closest('[data-k]'); if (g && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); activate(g.dataset.k); } });
+function activate(k) {
+  const p = k.split(':'), ni = +p[1], n = prog.networks[ni];
+  if (p[0] === 'ins') { const gi = +p[2]; mutate(() => n.groups.splice(gi, 0, { branches: [[newEl()]] })); openKey(`el:${ni}:${gi}:0:0`); }
+  else if (p[0] === 'app') { const [gi, bi] = [+p[2], +p[3]]; mutate(() => n.groups[gi].branches[bi].push(newEl())); openKey(`el:${ni}:${gi}:${bi}:${n.groups[gi].branches[bi].length - 1}`); }
+  else if (p[0] === 'addcoil') { mutate(() => n.coils.push({ type: allowCoil()[0] || '=', op: '' })); openKey(`coil:${ni}:${n.coils.length - 1}`); }
+  else openKey(k);
+}
+$('nets').addEventListener('change', e => {
+  const t = e.target;
+  if (t.dataset.title !== undefined) mutate(() => prog.networks[+t.dataset.title].title = t.value.slice(0, 80));
+  if (t.dataset.addbox !== undefined && t.value) {
+    const ni = +t.dataset.addbox, type = t.value, kind = BOX_KIND[type];
+    mutate(() => prog.networks[ni].box = kind === 'T' ? { type, inst: nextInst('T'), pt: 'T#5S', r: '' } : kind === 'X' ? (type === 'NORM_X' ? { type, min: '0', max: '27648', value: (board.analog || [{ addr: 'MD10' }])[0].addr, out: 'MD10' } : { type, min: '0.0', max: '10.0', value: 'MD10', out: 'MD14' }) : { type, inst: nextInst('C'), pv: '10', r: '', ld: '', cd: '' });
+    openKey('box:' + ni);
+  }
+});
+document.addEventListener('click', e => { if (performance.now() - openedAt < 500) return; if (pop.style.display === 'block' && !pop.contains(e.target) && !e.target.closest('[data-k]')) closePop(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && pop.style.display === 'block') closePop(); });
+function addNet() { mutate(() => prog.networks.push({ title: '', comment: '', groups: [], coils: [], box: null })); }
+$('addNet').onclick = addNet;
+$('undoBtn').onclick = () => { if (!undoStack.length) return; prog = JSON.parse(undoStack.pop()); save(); restartIfRunning(); closePop(); renderNets(); renderTags(); };
+$('clearBtn').onclick = () => { if (!prog.networks.length) return; setProg({ networks: [], mtags: {} }); };
+$('copyFrom').onchange = e => {
+  const v = e.target.value; e.target.value = '';
+  if (v === 'model') setProg(MODELS[scen.id]());
+  else if (v === 'starter') setProg(starter(scen.id));
+  else if (v) { const p = store.get('prog.' + v); if (p) setProg(JSON.parse(JSON.stringify(p))); }
+};
+function renderCopyFrom() {
+  const others = SCENARIOS.filter(s => s.id !== scen.id && store.get('prog.' + s.id) && (store.get('prog.' + s.id).networks || []).length);
+  $('copyFrom').innerHTML = `<option value="">Start from…</option>${others.map(s => `<option value="${s.id}">My ${s.id} program</option>`).join('')}<option value="starter">Blank / starter</option>${TUTOR ? '<option value="model">Model answer (tutor)</option>' : ''}`;
+}
+
+// ---------- run / stop ----------
+function showErrs(list) { $('errs').innerHTML = list.length ? `<div class="errs"><b>Compile: ${list.length} error${list.length > 1 ? 's' : ''}</b><ul>${list.slice(0, 8).map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''; }
+function setRun(on) {
+  if (on) { const errs = problems(prog, board); showErrs(errs); if (errs.length) return; plc = new PLC(prog); const v = BOARD_VIEWS[scen.board]; if (v.reset) v.reset(); }
+  running = on;
+  $('runBtn').textContent = on ? '■ Stop' : '▶ Run'; $('runBtn').className = 'btn ' + (on ? 'stop' : 'run');
+  refreshLadders(); updateLive();
+}
+$('runBtn').onclick = () => setRun(!running);
+$('restartBtn').onclick = () => { if (running) { plc = new PLC(prog); const v = BOARD_VIEWS[scen.board]; if (v.reset) v.reset(); } else setRun(true); };
+$('speed').onchange = e => speed = +e.target.value;
+
+// ---------- board ----------
+function renderBoard() {
+  BOARD_VIEWS[scen.board].render($('boardCard'), board, (addr, v) => { inputs[addr] = v; updateLive(); }, { restart: () => { if (running) { plc = new PLC(prog); refreshLadders(); updateLive(); } } });
+}
+function renderTags() {
+  const rows = [...board.inputs.map(i => [i.addr, i.name]), ...board.outputs.map(o => [o.addr, o.name]),
+    ...Object.entries(prog.mtags || {}).sort(), ...Object.entries(SYS)];
+  (board.analog || []).forEach(a => rows.splice(board.inputs.length + board.outputs.length, 0, [a.addr, a.name]));
+  $('tagTable').innerHTML = rows.map(([a, n]) => `<tr><td>%${esc(a)}</td><td>${esc(n)}</td><td class="small">${/^IW/.test(a) ? 'Int' : /^MD/.test(a) ? 'Real' : 'Bool'}</td></tr>`).join('');
+}
+function updateLive() {
+  const q = a => running && plc ? !!plc.mem[a] : false;
+  BOARD_VIEWS[scen.board].update(q, inputs);
+  $('diLeds').innerHTML = [0, 1, 2, 3, 4, 5, 6, 7].map(i => `<span class="led${inputs['I0.' + i] ? ' on' : ''}">.${i}</span>`).join('') + (board.inputs.some(i => /^I1/.test(i.addr)) ? '<span style="width:8px"></span>' + [0, 1].map(i => `<span class="led${inputs['I1.' + i] ? ' on' : ''}" style="width:26px">b.${i}</span>`).join('') : '');
+  $('dqLeds').innerHTML = [0, 1, 2, 3, 4, 5, 6, 7].map(i => `<span class="led${q('Q0.' + i) ? ' on' : ''}">.${i}</span>`).join('');
+  $('runLed').textContent = running ? 'RUN' : 'STOP'; $('runLed').className = 'led ' + (running ? 'run' : 'stopc');
+  $('scanCount').textContent = plc && running ? plc.scans.toLocaleString('en-GB') : '0';
+  const bx = instList();
+  $('watchBox').innerHTML = bx.length ? `<h3>Instance data</h3><table class="watch mono"><tr><th>Block</th><th>Value</th><th>Output</th></tr>${bx.map(b => {
+    const i = plc && running && plc.inst[b.inst];
+    const v = BOX_KIND[b.type] === 'T' ? fmtTime(i ? i.ET : 0) + ' / ' + (b.pt || '?') : 'CV ' + (i ? i.CV : 0) + ' / ' + (b.pv || '?');
+    const o = BOX_KIND[b.type] === 'T' ? 'Q ' + (i && i.Q ? '1' : '0') : 'QU ' + (i && i.QU ? '1' : '0') + ' QD ' + (i && i.QD ? '1' : '0');
+    return `<tr><td>${esc(b.inst.replace('IEC_', '').replace('_DB', ''))} <span class="small">${b.type}</span></td><td>${v}</td><td>${o}</td></tr>`;
+  }).join('')}</table>` : '';
+  const words = [...(board.analog || []).map(a => a.addr), ...[...new Set(JSON.stringify(prog).match(/MD\d+/g) || [])]];
+  if (words.length) $('watchBox').innerHTML += `<h3>Analogue and Real values</h3><table class="watch mono">${words.map(w => {
+    const v = plc && running ? (plc.words[w] || 0) : (/^IW/.test(w) && inputs[w] != null ? inputs[w] : 0);
+    return `<tr><td>%${w} <span class="small">${esc(tagOf(w))}</span></td><td></td><td>${/^MD/.test(w) ? (+v).toFixed(3) : v}</td></tr>`;
+  }).join('')}</table>`;
+}
+
+// ---------- scenario / brief / check ----------
+function renderTabs() {
+  requestAnimationFrame(() => { const t = document.querySelector('.tab[aria-selected=true]'); if (t) t.scrollIntoView({ block: 'nearest', inline: 'nearest' }); });
+  $('tabs').innerHTML = SCENARIOS.map(s => `<button class="tab${passed[s.id] ? ' done' : ''}" role="tab" aria-selected="${s.id === scen.id}" data-s="${s.id}"><b>${s.id}</b><small>${esc(s.title)}</small></button>`).join('');
+}
+$('tabs').onclick = e => { const b = e.target.closest('[data-s]'); if (b && b.dataset.s !== scen.id) load(b.dataset.s); };
+function renderBrief() {
+  const allowed = scen.allow.map(a => ({ NO: 'NO contact', NC: 'NC contact', P: 'P edge', N: 'N edge', '=': 'Coil', S: 'Set', R: 'Reset', CMP: 'Comparators' }[a] || a)).join(' · ');
+  $('brief').innerHTML = `<p class="small" style="margin:0">${scen.id} · ${esc(board.name)} board</p><h2>${esc(scen.title)}</h2>${scen.brief}
+${scen.fault ? `<div class="row seg" style="margin:10px 0">${[{ name: 'Working program' }, ...FAULTS].map((f, j) => `<button type="button" data-fault="${j - 1}" aria-pressed="${j - 1 === curFault()}">${f.name}</button>`).join('')}</div><p class="small">Start with the <b>working program</b> to see how it should behave, then load a fault. Loading one replaces your program (Undo brings it back).</p>` : ''}
+<h3>Sequence</h3><table class="seq">${scen.seq.map(([a, b]) => `<tr><td>${esc(a)}</td><td>${esc(b)}</td></tr>`).join('')}</table>
+<h3>Instructions available</h3><p class="small" style="margin:0">${esc(allowed)}</p>`;
+  $('brief').querySelectorAll('[data-fault]').forEach(b => b.onclick = () => {
+    setProg(faultProg(+b.dataset.fault));
+    try { localStorage.setItem('plcgym-cyc.fault.' + scen.id, b.dataset.fault); } catch (e) { }
+    $('brief').querySelectorAll('[data-fault]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  });
+}
+function drawChart(test) {
+  const W = 300, lab = 62, lane = 18, tr = test.trace, Tm = tr[tr.length - 1].t, sx = t => lab + (t / Tm) * (W - lab - 6);
+  const H = test.watch.length * lane + 22;
+  let s = '';
+  test.watch.forEach((a, i) => {
+    const y = 4 + i * lane, isIn = a[0] === 'I';
+    const o = board.outputs.find(x => x.addr === a), col = isIn ? '#64748b' : LED_HEX[o.col];
+    s += `<text x="0" y="${y + 12}" font-size="10" fill="var(--ink)" font-family="IBM Plex Mono,monospace">${esc((isIn ? board.inputs.find(x => x.addr === a).name : o.name).slice(0, 13))}</text>`;
+    s += `<line x1="${lab}" y1="${y + 14}" x2="${W - 6}" y2="${y + 14}" stroke="var(--line)"/>`;
+    let start = null;
+    tr.forEach((r, k) => {
+      const v = isIn ? r.i[a] : r.q[a];
+      if (v && start === null) start = r.t - DT;
+      if ((!v || k === tr.length - 1) && start !== null) { s += `<rect x="${sx(start)}" y="${y + 3}" width="${Math.max(1, sx(r.t) - sx(start))}" height="11" fill="${col}" rx="1"/>`; start = null; }
+    });
+  });
+  for (let t = 0; t <= Tm / 1000; t += (Tm > 30000 ? 10 : 5)) s += `<text x="${sx(t * 1000)}" y="${H - 4}" font-size="9" fill="var(--mute)" text-anchor="middle" font-family="IBM Plex Mono,monospace">${t}s</text>`;
+  return `<div class="chart" style="margin-top:12px"><p class="small" style="margin:0 0 4px">What the checker saw — ${esc(test.name.split(' (')[0])}</p><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Timing chart of outputs during the test">${s}</svg></div>`;
+}
+$('checkBtn').onclick = () => {
+  const errs = problems(prog, board); showErrs(errs);
+  if (errs.length) { $('results').innerHTML = `<div class="verdict fail">Fix the compile errors first.</div>`; return; }
+  let res;
+  try { res = scen.tests(prog, board); } catch (e) { $('results').innerHTML = `<div class="verdict fail">The checker could not run this program.</div>`; return; }
+  if (!res.length) { $('results').innerHTML = `<div class="verdict pass">Free play — there are no checks for this task.</div>`; return; }
+  const must = res.filter(r => !r.optional), ok = must.every(r => !r.err), demo = scen.fault && curFault() < 0;
+  if (!demo) passed[scen.id] = ok || !!passed[scen.id]; store.set('passed', passed); renderTabs();
+  const failChart = res.find(r => r.trace && r.err) || res.find(r => r.trace);
+  $('results').innerHTML = `<div class="verdict ${ok ? 'pass' : 'fail'}">${demo ? (ok ? 'This is the working program, so every check passes. Now load a fault, find it and fix it.' : 'This started as the working program and you have changed it, so some checks now fail. Load a fault to start the task.') : ok ? 'All checks passed — show your assessor.' : (must.filter(r => r.err).length + ' of ' + must.length + ' checks failed.')}</div>
+<ul class="res">${res.map(r => `<li><span class="${r.err ? (r.optional ? 'op' : 'no') : 'ok'}">${r.err ? (r.optional ? '–' : '✗') : '✓'}</span><span>${esc(r.name)}${r.err ? `<small>${esc(r.err)}</small>` : ''}</span></li>`).join('')}</ul>${failChart ? drawChart(failChart) : ''}`;
+};
+
+function load(id) {
+  if (running) setRun(false);
+  closePop();
+  scen = SCENARIOS.find(s => s.id === id); board = BOARDS[scen.board];
+  store.set('scenario', id);
+  prog = store.get('prog.' + id) || starter(id); prog.mtags = prog.mtags || {};
+  undoStack = []; plc = null; showErrs([]); $('results').innerHTML = '';
+  for (const k in inputs) delete inputs[k];
+  board.inputs.forEach(i => inputs[i.addr] = !!i.nc);
+  if (BOARD_VIEWS[scen.board].setScenario) BOARD_VIEWS[scen.board].setScenario(scen);
+  document.querySelector('main').classList.toggle('wide', !!board.wide);
+  renderTabs(); renderBrief(); renderBoard(); renderNets(); renderTags(); renderCopyFrom(); updateLive();
+}
+
+// ---------- main loop ----------
+let last = performance.now(), acc = 0, lastDraw = 0;
+function frame(now) {
+  const dt = Math.min(250, now - last); last = now;
+  const V = BOARD_VIEWS[scen.board], pl = V.plant;
+  if (running && plc) {
+    acc += dt * speed; let n = 0;
+    while (acc >= DT && n < 600) { if (pl) pl.feed(inputs); plc.scan(inputs); if (pl) pl.step(DT / 1000, a => !!plc.mem[a]); acc -= DT; n++; }
+  } else acc = 0;
+  if (V.tick) V.tick(dt * speed / 1000, a => running && plc ? !!plc.mem[a] : false, inputs, running);
+  if (now - lastDraw > 110) { lastDraw = now; if (running) { updateLive(); refreshLadders(); } }
+  requestAnimationFrame(frame);
+}
+board = BOARDS[SCENARIOS[0].board];
+const startId = store.get('scenario');
+load(SCENARIOS.some(s => s.id === startId) ? startId : SCENARIOS[0].id);
+let lastW = 0; new ResizeObserver(() => { const w = $('nets').clientWidth; if (Math.abs(w - lastW) > 20) { lastW = w; refreshLadders(); } }).observe($('nets'));
+requestAnimationFrame(frame);
+}
+
+</script>
+</body>
+</html>
