@@ -35,7 +35,7 @@ main{display:grid;grid-template-columns:300px minmax(0,1fr) 410px;gap:14px;paddi
 .col{display:grid;gap:14px}
 h2{font-size:20px;line-height:1.15;margin:0 0 8px}h3{font-size:15px;margin:14px 0 6px}
 .brief p,.brief li{font-size:14.5px}.brief ul{padding-left:18px;margin:6px 0}.hint{color:var(--mute);font-size:13.5px}
-table.seq{width:100%;border-collapse:collapse;font-size:13.5px}.seq td{border-top:1px solid var(--line);padding:5px 4px}.seq td+td{text-align:right;white-space:nowrap;color:var(--mute)}
+table.seq{width:100%;border-collapse:collapse;font-size:13.5px}.seq td{border-top:1px solid var(--line);padding:5px 4px}.seq td+td{text-align:right;white-space:nowrap;color:var(--mute)}.seq td+td:not(:empty){overflow-wrap:anywhere}#brief .seq td+td{white-space:normal}
 .btn{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:8px 12px;cursor:pointer;min-height:40px;white-space:nowrap}
 .btn:hover{border-color:var(--teal)}.btn:focus-visible,.tab:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--teal);outline-offset:1px}
 .btn.pri{background:var(--teal);border-color:var(--teal);color:#fff;font-weight:600}
@@ -58,6 +58,13 @@ svg .slot{cursor:pointer}svg .slot circle{fill:var(--panel);stroke:var(--teal)}s
 #pop .row{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
 .seg{display:flex;gap:4px;flex-wrap:wrap}.seg button{flex:1;min-width:44px;min-height:36px;border:1px solid var(--line);background:var(--panel);border-radius:7px;cursor:pointer;font-size:13px}
 .seg button[aria-pressed=true]{background:var(--teal);color:#fff;border-color:var(--teal)}
+.led.maint{background:#f59e0b;color:#3a2500}
+.ftool{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.fbtn{display:inline-flex;align-items:center;gap:6px;font-size:13px}.fbtn[disabled]{opacity:.45;cursor:default}
+.fbar{font-size:13px;padding:6px 8px;border-radius:6px;background:light-dark(#eef3f4,#16282e);color:var(--mute);margin-bottom:8px}.fbar.on{background:#fde7c4;color:#5a3a00;font-weight:600;border-left:4px solid #f59e0b}
+.ftab{width:100%;border-collapse:collapse;font-size:12px}.ftab th{text-align:left;font-weight:600;padding:4px 3px;border-bottom:2px solid var(--line);font-family:inherit;white-space:nowrap}.ftab td{padding:3px;border-top:1px solid var(--line);vertical-align:middle;white-space:nowrap}
+.ftab td.nm{white-space:normal;font-family:inherit}.ftab select,.ftab input[type=number]{font:inherit;font-size:12px;padding:2px;border:1px solid var(--line);border-radius:4px;background:var(--panel);color:inherit}.ftab input[type=number]{width:70px}
+.ftab tr.forced td{background:light-dark(#fff4e0,#2b2210)}.ftab .x{border:0;background:none;color:var(--mute);cursor:pointer;font-size:14px}.ftab .addrow select{width:100%;font-size:12px;color:var(--mute)}
+.fico{display:inline-block;width:14px;height:16px;line-height:15px;margin-right:4px;border:1.5px solid #c0392b;border-radius:2px;color:#c0392b;font:700 11px Arial;text-align:center;background:#fff}
 .where{margin:8px 0;padding:8px 10px;border-left:4px solid #e0a100;background:#fff8e1;border-radius:6px;font-size:13px;line-height:1.5}
 .seg.sm button{font-size:12px;padding:2px 3px}
 .res{list-style:none;padding:0;margin:8px 0 0;font-size:14px}.res li{padding:7px 0;border-top:1px solid var(--line);display:grid;grid-template-columns:22px minmax(0,1fr);gap:4px}
@@ -108,12 +115,13 @@ main.wide #boardCol{grid-column:2/4;grid-row:1;grid-template-columns:minmax(0,1f
     </div>
     <div id="errs"></div>
     <div id="nets"></div>
+    <div class="card" id="forceCard" hidden style="margin-top:12px"></div>
   </section>
   <section class="col" id="boardCol">
     <div class="card board" id="boardCard"></div>
     <div class="card">
       <div class="cpu">
-        <span>CPU 1215C</span><span><span class="led" id="runLed" style="display:inline-block;vertical-align:middle;width:44px;font-weight:600"></span></span>
+        <span>CPU 1215C</span><span><span class="led" id="runLed" style="display:inline-block;vertical-align:middle;width:44px;font-weight:600"></span> <span class="led" id="maintLed" style="display:inline-block;vertical-align:middle;width:48px;font-weight:600">MAINT</span></span>
         <span>DI a</span><div class="leds" id="diLeds"></div>
         <span>DQ a</span><div class="leds" id="dqLeds"></div>
         <span>Scans</span><span class="mono" id="scanCount">0</span>
@@ -1343,6 +1351,69 @@ function renderCopyFrom() {
   $('copyFrom').innerHTML = `<option value="">Start from…</option>${others.map(s => `<option value="${s.id}">My ${s.id} program</option>`).join('')}<option value="starter">Blank / starter</option>${TUTOR ? '<option value="model">Model answer (tutor)</option>' : ''}`;
 }
 
+
+// ---------- force table (free play): like TIA Portal "Force table" ----------
+let force = { rows: [], active: false, applied: {} };
+function loadForce() { force = store.get('force.' + scen.board) || { rows: [], active: false, applied: {} }; force.rows = force.rows || []; force.applied = force.applied || {}; }
+const saveForce = () => store.set('force.' + scen.board, force);
+const forcing = () => !!(scen && scen.free && force.active && Object.keys(force.applied).length);
+function effInputs() {   // what the CPU reads: physical inputs, with forced inputs replaced
+  if (!forcing()) return inputs;
+  const e = Object.assign({}, inputs);
+  for (const [a, v] of Object.entries(force.applied)) if (a[0] === 'I') e[a] = /^IW/.test(a) ? +v : !!v;
+  return e;
+}
+function qEff(a) {        // what reaches the output terminal: program value, or the force value
+  if (forcing() && a in force.applied) return !!force.applied[a];
+  return running && plc ? !!plc.mem[a] : false;
+}
+function forceAddrs() {
+  return [...board.inputs.map(i => [i.addr, i.name]), ...(board.analog || []).map(a => [a.addr, a.name]), ...board.outputs.map(o => [o.addr, o.name])];
+}
+function monVal(a) {
+  if (/^IW/.test(a)) { const v = forcing() && a in force.applied ? +force.applied[a] : (inputs[a] | 0); return String(v); }
+  const v = a[0] === 'Q' ? qEff(a) : !!effInputs()[a];
+  return v ? 'TRUE' : 'FALSE';
+}
+function renderForce() {
+  const card = $('forceCard'); if (!card) return;
+  card.hidden = !scen.free; if (!scen.free) return;
+  const names = Object.fromEntries(forceAddrs());
+  const used = new Set(force.rows.map(r => r.addr));
+  const opts = forceAddrs().filter(([a]) => !used.has(a)).map(([a, n]) => `<option value="${a}">%${a}:P  ${esc(n)}</option>`).join('');
+  const on = forcing(), nApplied = Object.keys(force.applied).length;
+  card.innerHTML = `<h2>Force table</h2>
+<div class="ftool"><button type="button" class="btn fbtn" id="fStart" title="Start or replace forcing">${fIcon('go')} Start or replace forcing</button><button type="button" class="btn fbtn" id="fStop" title="Stop forcing" ${force.active ? '' : 'disabled'}>${fIcon('stop')} Stop forcing</button></div>
+<div class="fbar ${on ? 'on' : ''}">${on ? `Forcing active: ${nApplied} value${nApplied > 1 ? 's' : ''} forced. The MAINT LED is lit.` : 'No values are being forced.'}</div>
+<table class="ftab mono"><tr><th>Name</th><th>Address</th><th>Format</th><th>Monitor value</th><th>Force value</th><th title="Tick to include this row when forcing starts">F</th><th></th></tr>
+${force.rows.map((r, i) => {
+  const isW = /^IW/.test(r.addr), act = on && r.addr in force.applied;
+  const fv = isW ? `<input type="number" min="0" max="27648" step="1" data-fv="${i}" value="${+r.val || 0}" aria-label="Force value for ${r.addr}">`
+    : `<select data-fv="${i}" aria-label="Force value for ${r.addr}"><option${r.val ? ' selected' : ''}>TRUE</option><option${r.val ? '' : ' selected'}>FALSE</option></select>`;
+  const pend = force.active && r.f && (!(r.addr in force.applied) || String(force.applied[r.addr]) !== String(r.val)) ? ' <span class="small" title="Press Start or replace forcing to apply">(not applied)</span>' : '';
+  return `<tr class="${act ? 'forced' : ''}"><td class="nm">${esc(names[r.addr] || '')}</td><td>%${r.addr}:P</td><td>${isW ? 'DEC' : 'Bool'}</td><td data-mon="${r.addr}">${act ? '<span class="fico" title="Forced">F</span>' : ''}<span>${monVal(r.addr)}</span></td><td>${fv}${pend}</td><td><input type="checkbox" data-ff="${i}"${r.f ? ' checked' : ''} aria-label="Force ${r.addr}"></td><td><button type="button" class="x" data-fdel="${i}" aria-label="Remove ${r.addr}">✕</button></td></tr>`;
+}).join('')}
+<tr class="addrow"><td colspan="7">${opts ? `<select id="fAdd" aria-label="Add an address"><option value="">&lt;Add new&gt; choose an input or output…</option>${opts}</select>` : '<span class="small">Every input and output is in the table.</span>'}</td></tr></table>
+<p class="small">Like TIA Portal: add addresses, set the force value, tick <b>F</b>, then press <b>Start or replace forcing</b>. A forced input changes what the program reads but not the input LED on the CPU, because the real switch has not moved. A forced output drives the terminal whatever the program says, even in STOP. Change a value? Press Start or replace forcing again. Forcing stays on until you stop it, just as on a real S7-1200.</p>`;
+  card.querySelectorAll('[data-fv]').forEach(e => e.onchange = () => { const r = force.rows[+e.dataset.fv]; r.val = /^IW/.test(r.addr) ? Math.max(0, Math.min(27648, +e.value | 0)) : e.value === 'TRUE'; saveForce(); renderForce(); });
+  card.querySelectorAll('[data-ff]').forEach(e => e.onchange = () => { force.rows[+e.dataset.ff].f = e.checked; saveForce(); renderForce(); });
+  card.querySelectorAll('[data-fdel]').forEach(e => e.onclick = () => { const r = force.rows.splice(+e.dataset.fdel, 1)[0]; delete force.applied[r.addr]; if (!Object.keys(force.applied).length) force.active = false; saveForce(); renderForce(); updateLive(); });
+  const add = $('fAdd'); if (add) add.onchange = () => { if (!add.value) return; force.rows.push({ addr: add.value, val: /^IW/.test(add.value) ? 0 : true, f: true }); saveForce(); renderForce(); };
+  $('fStart').onclick = () => {
+    const app = {}; force.rows.filter(r => r.f).forEach(r => app[r.addr] = r.val);
+    if (!Object.keys(app).length) { card.querySelector('.fbar').textContent = 'Tick F on at least one row first.'; return; }
+    force.applied = app; force.active = true; saveForce(); renderForce(); updateLive();
+  };
+  $('fStop').onclick = () => { force.active = false; force.applied = {}; saveForce(); renderForce(); updateLive(); };
+}
+function fIcon(k) {
+  return `<svg width="18" height="16" viewBox="0 0 18 16" aria-hidden="true"><rect x=".5" y=".5" width="11" height="15" rx="1.5" fill="#fff" stroke="#c0392b"/><text x="6" y="12" font-size="11" font-weight="700" text-anchor="middle" fill="#c0392b" font-family="Arial">F</text>${k === 'go' ? '<path d="M14 1l-3 7h3l-2 7 6-9h-3l2-5z" fill="#f2b705" stroke="#8a6500" stroke-width=".6"/>' : '<path d="M12 9l5 5M17 9l-5 5" stroke="#c0392b" stroke-width="2"/>'}</svg>`;
+}
+function liveForce() {   // refresh monitor values only
+  if (!scen.free || !force.rows.length) return;
+  document.querySelectorAll('#forceCard [data-mon]').forEach(td => { const sp = td.querySelector('span:last-child'); if (sp) sp.textContent = monVal(td.dataset.mon); });
+}
+
 // ---------- run / stop ----------
 function showErrs(list) { $('errs').innerHTML = list.length ? `<div class="errs"><b>Compile: ${list.length} error${list.length > 1 ? 's' : ''}</b><ul>${list.slice(0, 8).map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''; }
 function setRun(on) {
@@ -1366,11 +1437,12 @@ function renderTags() {
   $('tagTable').innerHTML = rows.map(([a, n]) => `<tr><td>%${esc(a)}</td><td>${esc(n)}</td><td class="small">${/^IW/.test(a) ? 'Int' : /^MD/.test(a) ? 'Real' : 'Bool'}</td></tr>`).join('');
 }
 function updateLive() {
-  const q = a => running && plc ? !!plc.mem[a] : false;
+  const q = qEff;
   BOARD_VIEWS[scen.board].update(q, inputs);
   $('diLeds').innerHTML = [0, 1, 2, 3, 4, 5, 6, 7].map(i => `<span class="led${inputs['I0.' + i] ? ' on' : ''}">.${i}</span>`).join('') + (board.inputs.some(i => /^I1/.test(i.addr)) ? '<span style="width:8px"></span>' + [0, 1].map(i => `<span class="led${inputs['I1.' + i] ? ' on' : ''}" style="width:26px">b.${i}</span>`).join('') : '');
   $('dqLeds').innerHTML = [0, 1, 2, 3, 4, 5, 6, 7].map(i => `<span class="led${q('Q0.' + i) ? ' on' : ''}">.${i}</span>`).join('');
   $('runLed').textContent = running ? 'RUN' : 'STOP'; $('runLed').className = 'led ' + (running ? 'run' : 'stopc');
+  $('maintLed').className = 'led' + (forcing() ? ' maint' : ''); liveForce();
   $('scanCount').textContent = plc && running ? plc.scans.toLocaleString('en-GB') : '0';
   const bx = instList();
   $('watchBox').innerHTML = bx.length ? `<h3>Instance data</h3><table class="watch mono"><tr><th>Block</th><th>Value</th><th>Output</th></tr>${bx.map(b => {
@@ -1488,9 +1560,10 @@ function load(id) {
   undoStack = []; plc = null; showErrs([]); $('results').innerHTML = '';
   for (const k in inputs) delete inputs[k];
   board.inputs.forEach(i => inputs[i.addr] = !!i.nc);
+  loadForce();
   if (BOARD_VIEWS[scen.board].setScenario) BOARD_VIEWS[scen.board].setScenario(scen);
   document.querySelector('main').classList.toggle('wide', !!board.wide);
-  renderTabs(); renderBrief(); renderBoard(); renderNets(); renderTags(); renderCopyFrom(); updateLive();
+  renderTabs(); renderBrief(); renderBoard(); renderNets(); renderTags(); renderCopyFrom(); renderForce(); updateLive();
 }
 
 // ---------- main loop ----------
@@ -1500,10 +1573,10 @@ function frame(now) {
   const V = BOARD_VIEWS[scen.board], pl = V.plant;
   if (running && plc) {
     acc += dt * speed; let n = 0;
-    while (acc >= DT && n < 600) { if (pl) pl.feed(inputs); plc.scan(inputs); if (pl) pl.step(DT / 1000, a => !!plc.mem[a]); acc -= DT; n++; }
+    while (acc >= DT && n < 600) { if (pl) pl.feed(inputs); plc.scan(effInputs()); if (pl) pl.step(DT / 1000, qEff); acc -= DT; n++; }
   } else acc = 0;
-  if (V.tick) V.tick(dt * speed / 1000, a => running && plc ? !!plc.mem[a] : false, inputs, running);
-  if (now - lastDraw > 110) { lastDraw = now; if (running) { updateLive(); refreshLadders(); } }
+  if (V.tick) V.tick(dt * speed / 1000, qEff, inputs, running);
+  if (now - lastDraw > 110) { lastDraw = now; if (running || forcing()) { updateLive(); if (running) refreshLadders(); } }
   requestAnimationFrame(frame);
 }
 board = BOARDS[SCENARIOS[0].board];
