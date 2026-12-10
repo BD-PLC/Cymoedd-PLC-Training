@@ -58,6 +58,8 @@ svg .slot{cursor:pointer}svg .slot circle{fill:var(--panel);stroke:var(--teal)}s
 #pop .row{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
 .seg{display:flex;gap:4px;flex-wrap:wrap}.seg button{flex:1;min-width:44px;min-height:36px;border:1px solid var(--line);background:var(--panel);border-radius:7px;cursor:pointer;font-size:13px}
 .seg button[aria-pressed=true]{background:var(--teal);color:#fff;border-color:var(--teal)}
+.where{margin:8px 0;padding:8px 10px;border-left:4px solid #e0a100;background:#fff8e1;border-radius:6px;font-size:13px;line-height:1.5}
+.seg.sm button{font-size:12px;padding:2px 3px}
 .res{list-style:none;padding:0;margin:8px 0 0;font-size:14px}.res li{padding:7px 0;border-top:1px solid var(--line);display:grid;grid-template-columns:22px minmax(0,1fr);gap:4px}
 .res .ok{color:var(--good);font-weight:700}.res .no{color:var(--bad);font-weight:700}.res .op{color:var(--mute)}.res small{display:block;color:var(--mute)}
 .verdict{font-weight:600;margin-top:10px;padding:10px 12px;border-radius:8px}.verdict.pass{background:light-dark(#dcfce7,#0f3a22);color:var(--good)}.verdict.fail{background:light-dark(#fee2e2,#43161a);color:var(--bad)}
@@ -621,7 +623,9 @@ const SCENARIOS = [
     allow: ['NO', 'NC', '=', 'S', 'R', 'CMP', 'TON', 'TONR'],
     brief: `<p>This is a TL5 junction program that <b>used to work</b>. Your assessor has planted one fault. Run it, watch the board and use monitoring mode to find the fault, then fix it.</p>
 <ul><li>Choose a fault below. Record the symptom you saw, the cause you found and how you fixed it.</li>
-<li>The program passes when it meets the TL5 specification again.</li></ul>`,
+<li>The program passes when it meets the TL5 specification again.</li></ul>
+<p class="small"><b>With push button</b> is a second working program, the TL6 version: the same junction, plus the pedestrian crossing. Press I0.0 and, at the safe point, both directions are held on Red while Safe To Cross shows for 6 s. The faults are planted in the TL5 program.</p>`,
+    working2: { name: 'With push button', make: () => modelTL6(), tests: (p, b) => SCENARIOS.find(x => x.id === 'TL6').tests(p, b) },
     seq: [['N/S Green · E/W Red', 'ET 0–6 s'], ['N/S Amber · E/W Red', '6–8 s'], ['N/S Red · E/W Red+Amber', '8–10 s'], ['N/S Red · E/W Green', '10–16 s'], ['N/S Red · E/W Amber', '16–18 s'], ['N/S Red+Amber · E/W Red', '18–20 s']],
     tests: testDouble
   }
@@ -953,8 +957,8 @@ let scen, board, prog, plc = null, running = false, speed = 1, undoStack = [], s
 const inputs = {};
 let passed = store.get('passed') || {};
 
-function curFault() { try { const v = +localStorage.getItem('plcgym-cyc.fault.' + scen.id); const r = localStorage.getItem('plcgym-cyc.fault.' + scen.id); return r !== null && v >= -1 && v < FAULTS.length ? v : -1; } catch (e) { return -1; } }
-function faultProg(i) { return i < 0 ? MODELS[scen.id]() : FAULTS[i].make(); }
+function curFault() { try { const v = +localStorage.getItem('plcgym-cyc.fault.' + scen.id); const r = localStorage.getItem('plcgym-cyc.fault.' + scen.id); return r !== null && v >= (scen.working2 ? -2 : -1) && v < FAULTS.length ? v : -1; } catch (e) { return -1; } }
+function faultProg(i) { return i === -2 && scen.working2 ? scen.working2.make() : i < 0 ? MODELS[scen.id]() : FAULTS[i].make(); }
 function starter(id) {
   if (typeof PAGE_STARTERS !== 'undefined' && PAGE_STARTERS[id]) return PAGE_STARTERS[id]();
   if (id === 'TL1') return { networks: [{ title: 'Start in Red', comment: '', groups: [{ branches: [[{ t: 'NO', op: 'M1.0' }]] }], coils: [{ type: 'S', op: 'M0.0' }], box: null }], mtags: { 'M0.0': 'State Red' } };
@@ -1376,7 +1380,7 @@ $('tabs').onclick = e => { const b = e.target.closest('[data-s]'); if (b && b.da
 function renderBrief() {
   const allowed = scen.allow.map(a => ({ NO: 'NO contact', NC: 'NC contact', P: 'P edge', N: 'N edge', '=': 'Coil', S: 'Set', R: 'Reset', CMP: 'Comparators' }[a] || a)).join(' · ');
   $('brief').innerHTML = `<p class="small" style="margin:0">${scen.id} · ${esc(board.name)} board</p><h2>${esc(scen.title)}</h2>${scen.brief}
-${scen.fault ? `<div class="row seg" style="margin:10px 0">${[{ name: 'Working program' }, ...FAULTS].map((f, j) => `<button type="button" data-fault="${j - 1}" aria-pressed="${j - 1 === curFault()}">${f.name}</button>`).join('')}</div><p class="small">Start with the <b>working program</b> to see how it should behave, then load a fault. Loading one replaces your program (Undo brings it back).</p>` : ''}
+${scen.fault ? `<div class="row seg${scen.working2 ? ' sm' : ''}" style="margin:10px 0">${[{ name: 'Working program', i: -1 }, ...(scen.working2 ? [{ name: scen.working2.name, i: -2 }] : []), ...FAULTS.map((f, j) => ({ name: f.name, i: j }))].map(f => `<button type="button" data-fault="${f.i}" aria-pressed="${f.i === curFault()}">${f.name}</button>`).join('')}</div><p class="small">Start with the <b>working program</b> to see how it should behave, then load a fault. Loading one replaces your program (Undo brings it back).</p>` : ''}
 <h3>Sequence</h3><table class="seq">${scen.seq.map(([a, b]) => `<tr><td>${esc(a)}</td><td>${esc(b)}</td></tr>`).join('')}</table>
 <h3>Instructions available</h3><p class="small" style="margin:0">${esc(allowed)}</p>`;
   $('brief').querySelectorAll('[data-fault]').forEach(b => b.onclick = () => {
@@ -1404,16 +1408,59 @@ function drawChart(test) {
   for (let t = 0; t <= Tm / 1000; t += (Tm > 30000 ? 10 : 5)) s += `<text x="${sx(t * 1000)}" y="${H - 4}" font-size="9" fill="var(--mute)" text-anchor="middle" font-family="IBM Plex Mono,monospace">${t}s</text>`;
   return `<div class="chart" style="margin-top:12px"><p class="small" style="margin:0 0 4px">What the checker saw — ${esc(test.name.split(' (')[0])}</p><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Timing chart of outputs during the test">${s}</svg></div>`;
 }
+
+// ---- "where to look" hints after a failed check ----
+function netKey(n) {
+  const norm = v => Array.isArray(v) ? v.map(norm) : v && typeof v === 'object'
+    ? Object.keys(v).sort().filter(k => v[k] !== undefined && v[k] !== null && v[k] !== '' && k !== 'title' && k !== 'comment').reduce((o, k) => (o[k] = norm(v[k]), o), {}) : v;
+  return JSON.stringify(norm({ groups: n.groups || [], coils: n.coils || [], box: n.box || null }));
+}
+function diffNets(ref) {   // networks of the current program that differ from the working program (1-based)
+  const a = prog.networks.map(netKey), b = ref.networks.map(netKey);
+  if (a.length === b.length) return { list: a.map((k, i) => k === b[i] ? 0 : i + 1).filter(Boolean) };
+  let i = 0, j = 0; while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  while (j < a.length - i && j < b.length - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
+  const list = []; for (let k = i; k < a.length - j; k++) list.push(k + 1);
+  return { list, missing: b.length > a.length, extra: a.length > b.length, at: i + 1 };
+}
+function writers(addr) {   // networks whose coils or box outputs write an address
+  const out = [];
+  prog.networks.forEach((n, i) => {
+    const hit = (n.coils || []).some(c => c.op === addr) || (n.box && Object.entries(n.box).some(([k, v]) => v === addr && !['inst', 'type', 'in', 'r', 'cu', 'cd', 'ld', 'en', 'pt', 'pv', 'value', 'min', 'max'].includes(k)));
+    if (hit) out.push(i + 1);
+  });
+  return out;
+}
+const nlist = l => l.length === 1 ? 'network ' + l[0] : 'networks ' + l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1];
+function whereHint(res) {
+  if (scen.fault) {
+    const f = curFault(), ref = f === -2 && scen.working2 ? scen.working2.make() : MODELS[scen.id]();
+    const d = diffNets(ref);
+    if (!d.list.length && !d.missing) return '';
+    let t = d.list.length ? 'Compared with the working program, the difference is in <b>' + nlist(d.list) + '</b>.' : '';
+    if (d.missing) t += ' A network has been deleted, near network ' + d.at + '.';
+    if (d.extra && !d.list.length) t += ' An extra network has been added.';
+    return t + ' Look there for the fault.';
+  }
+  const failed = res.filter(r => r.err && !r.optional && r.watch);
+  const addrs = [...new Set(failed.flatMap(r => r.watch).filter(a => /^[QM]/.test(a)))];
+  const named = addrs.filter(a => failed.some(r => r.err.includes(a) || ((board.outputs.find(o => o.addr === a) || {}).name && r.err.includes(board.outputs.find(o => o.addr === a).name))));
+  const use = named.length ? named : addrs;
+  if (!use.length || use.length > 3) return '';
+  addrs.length = 0; addrs.push(...use);
+  const parts = addrs.map(a => { const w = writers(a); const tag = (board.outputs.find(o => o.addr === a) || {}).name || (prog.mtags || {})[a] || ''; return `${a}${tag ? ' ' + esc(tag) : ''}: ${w.length ? nlist(w) : '<i>no network writes it</i>'}`; });
+  return 'Outputs in the failed checks are written here, so start by looking at these networks:<br>' + parts.join('<br>');
+}
 $('checkBtn').onclick = () => {
   const errs = problems(prog, board); showErrs(errs);
   if (errs.length) { $('results').innerHTML = `<div class="verdict fail">Fix the compile errors first.</div>`; return; }
   let res;
-  try { res = scen.tests(prog, board); } catch (e) { $('results').innerHTML = `<div class="verdict fail">The checker could not run this program.</div>`; return; }
+  try { res = (scen.working2 && curFault() === -2 && scen.working2.tests ? scen.working2.tests : scen.tests)(prog, board); } catch (e) { $('results').innerHTML = `<div class="verdict fail">The checker could not run this program.</div>`; return; }
   if (!res.length) { $('results').innerHTML = `<div class="verdict pass">Free play — there are no checks for this task.</div>`; return; }
   const must = res.filter(r => !r.optional), ok = must.every(r => !r.err), demo = scen.fault && curFault() < 0;
   if (!demo) passed[scen.id] = ok || !!passed[scen.id]; store.set('passed', passed); renderTabs();
   const failChart = res.find(r => r.trace && r.err) || res.find(r => r.trace);
-  $('results').innerHTML = `<div class="verdict ${ok ? 'pass' : 'fail'}">${demo ? (ok ? 'This is the working program, so every check passes. Now load a fault, find it and fix it.' : 'This started as the working program and you have changed it, so some checks now fail. Load a fault to start the task.') : ok ? 'All checks passed — show your assessor.' : (must.filter(r => r.err).length + ' of ' + must.length + ' checks failed.')}</div>
+  $('results').innerHTML = `<div class="verdict ${ok ? 'pass' : 'fail'}">${demo ? (ok ? 'This is the working program, so every check passes. Now load a fault, find it and fix it.' : 'This started as the working program and you have changed it, so some checks now fail. Load a fault to start the task.') : ok ? 'All checks passed — show your assessor.' : (must.filter(r => r.err).length + ' of ' + must.length + ' checks failed.')}</div>${!ok && !demo ? (h => h ? `<div class="where">${h}</div>` : '')(whereHint(res)) : ''}
 <ul class="res">${res.map(r => `<li><span class="${r.err ? (r.optional ? 'op' : 'no') : 'ok'}">${r.err ? (r.optional ? '–' : '✗') : '✓'}</span><span>${esc(r.name)}${r.err ? `<small>${esc(r.err)}</small>` : ''}</span></li>`).join('')}</ul>${failChart ? drawChart(failChart) : ''}`;
 };
 

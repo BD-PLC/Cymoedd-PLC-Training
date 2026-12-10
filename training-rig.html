@@ -58,6 +58,8 @@ svg .slot{cursor:pointer}svg .slot circle{fill:var(--panel);stroke:var(--teal)}s
 #pop .row{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
 .seg{display:flex;gap:4px;flex-wrap:wrap}.seg button{flex:1;min-width:44px;min-height:36px;border:1px solid var(--line);background:var(--panel);border-radius:7px;cursor:pointer;font-size:13px}
 .seg button[aria-pressed=true]{background:var(--teal);color:#fff;border-color:var(--teal)}
+.where{margin:8px 0;padding:8px 10px;border-left:4px solid #e0a100;background:#fff8e1;border-radius:6px;font-size:13px;line-height:1.5}
+.seg.sm button{font-size:12px;padding:2px 3px}
 .res{list-style:none;padding:0;margin:8px 0 0;font-size:14px}.res li{padding:7px 0;border-top:1px solid var(--line);display:grid;grid-template-columns:22px minmax(0,1fr);gap:4px}
 .res .ok{color:var(--good);font-weight:700}.res .no{color:var(--bad);font-weight:700}.res .op{color:var(--mute)}.res small{display:block;color:var(--mute)}
 .verdict{font-weight:600;margin-top:10px;padding:10px 12px;border-radius:8px}.verdict.pass{background:light-dark(#dcfce7,#0f3a22);color:var(--good)}.verdict.fail{background:light-dark(#fee2e2,#43161a);color:var(--bad)}
@@ -525,23 +527,17 @@ const ALL = ['NO', 'NC', 'P', 'N', '=', 'S', 'R', 'CMP', 'TON', 'TOF', 'TP', 'TO
 const SCENARIOS = [
   {
     id: 'R1', title: 'NO, NC and coil', board: 'rig', allow: ['NO', 'NC', '='],
-    brief: `<p>Booklet Task 4c. Build three networks using normally open and normally closed contacts.</p>
-<ul><li><b>Green Beacon</b> (Q0.2) on while <b>Green Start</b> (I0.0) is held — NO contact.</li>
-<li><b>Amber Beacon</b> (Q0.1) on while <b>Blue Reset</b> (I0.2) is <i>not</i> pressed — NC contact.</li>
-<li><b>Red Beacon</b> (Q0.0) on while <b>Red Stop</b> (I0.1) is pressed.</li></ul>
-<p class="hint">The Stop button is wired normally closed, so %I0.1 is ON until you press it. Watch the DI LEDs — which contact do you need for the red beacon?</p>`,
-    seq: [['Start held', 'Green on'], ['Reset not pressed', 'Amber on'], ['Stop pressed', 'Red on']],
+    brief: `<p>Booklet Task 4c. Build the network: <b>Start Button</b> (I0.0) → <b>Conveyor Motor</b> (Q0.4).</p>
+<ul><li>First use a <b>normally open</b> contact. Check: the conveyor runs only while Start is held.</li>
+<li>Then change it to a <b>normally closed</b> contact. Check: the conveyor runs until Start is pressed.</li></ul>
+<p class="hint">The checker tells you which version you have built. Run it with both, and write your observations in the booklet.</p>`,
+    seq: [['NO contact', 'runs while Start held'], ['NC contact', 'runs until Start pressed']],
     tests(prog, board) {
       const h = new Harness(prog, board); h.run(200);
-      const r = [];
-      r.push({ name: 'At rest: amber on, green and red off', err: !Q(h, 'Q0.2') && Q(h, 'Q0.1') && !Q(h, 'Q0.0') ? null : 'With nothing pressed: green ' + onOff(Q(h, 'Q0.2')) + ', amber ' + onOff(Q(h, 'Q0.1')) + ', red ' + onOff(Q(h, 'Q0.0')) + ' — expected green off, amber on, red off.' });
-      h.set('I0.0', true); h.run(100); const g = Q(h, 'Q0.2'); h.set('I0.0', false); h.run(100);
-      r.push({ name: 'Green Start held → green beacon on', err: g && !Q(h, 'Q0.2') ? null : 'The green beacon should be on only while Start is held.' });
-      h.set('I0.2', true); h.run(100); const a = Q(h, 'Q0.1'); h.set('I0.2', false); h.run(100);
-      r.push({ name: 'Blue Reset pressed → amber beacon off', err: !a && Q(h, 'Q0.1') ? null : 'The amber beacon should go off only while Reset is pressed.' });
-      h.set('I0.1', false); h.run(100); const s = Q(h, 'Q0.0'); h.set('I0.1', true); h.run(100);
-      r.push({ name: 'Red Stop pressed → red beacon on', err: s && !Q(h, 'Q0.0') ? null : 'The red beacon should be on only while Stop is pressed. Stop is wired NC — pressing it turns %I0.1 OFF.' });
-      return r;
+      const rest = Q(h, 'Q0.4'); h.set('I0.0', true); h.run(200); const held = Q(h, 'Q0.4'); h.set('I0.0', false); h.run(200); const after = Q(h, 'Q0.4');
+      if (!rest && held && !after) return [{ name: 'NO version: conveyor runs only while Start is held', err: null }];
+      if (rest && !held && after) return [{ name: 'NC version: conveyor runs until Start is pressed', err: null }];
+      return [{ name: 'Start Button (I0.0) controls the Conveyor Motor (Q0.4)', err: 'With Start released the conveyor was ' + onOff(rest) + ', with Start held it was ' + onOff(held) + '. Use one NO or one NC contact on I0.0 driving Q0.4.' }];
     }
   },
   {
@@ -595,7 +591,7 @@ const SCENARIOS = [
   },
   {
     id: 'R4', title: 'Logic gates', board: 'rig', allow: ['NO', 'NC', '='],
-    brief: `<p>Booklet Task 5a. Use <b>A = Green Start</b> (I0.0) and <b>B = Blue Reset</b> (I0.2) to build all seven logic functions.</p>
+    brief: `<p>Booklet Task 5a. Use <b>A = Green Start</b> (I0.0) and <b>B = Black button</b> (I0.3) to build all seven logic functions.</p>
 <ul><li>AND → Red Beacon Q0.0 · OR → Amber Beacon Q0.1 · XOR → Green Beacon Q0.2 · NAND → Buzzer Q0.3</li>
 <li>NOR → %M10.0 · XNOR → %M10.1 · NOT A → %M10.2 (watch these in monitoring)</li></ul>
 <p class="hint">Fill in each truth table in your booklet, then press the buttons to prove it. Tick <b>Latch buttons</b> under the rig so you can hold A and B at the same time.</p>`,
@@ -605,35 +601,80 @@ const SCENARIOS = [
         ['NOR', 'M10.0', (a, b) => !(a || b)], ['XNOR', 'M10.1', (a, b) => a === b], ['NOT A', 'M10.2', a => !a]];
       const h = new Harness(prog, board), bad = {};
       for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
-        h.set('I0.0', !!a); h.set('I0.2', !!b); h.run(100);
+        h.set('I0.0', !!a); h.set('I0.3', !!b); h.run(100);
         for (const [n, o, f] of G) if (Q(h, o) !== f(!!a, !!b) && !bad[n]) bad[n] = 'A=' + a + ', B=' + b + ': %' + o + ' was ' + onOff(Q(h, o)) + ', should be ' + onOff(f(!!a, !!b)) + '.';
       }
       return G.map(([n, o]) => ({ name: n + ' → %' + o, err: bad[n] || null }));
     }
   },
   {
+    id: 'R5a', title: 'Timer tests: TON, TOF, TP, TONR', board: 'rig', allow: ['NO', 'NC', '=', 'TON', 'TOF', 'TP', 'TONR'],
+    brief: `<p>Booklet Task 5b, timer functions. Build each timer network in turn, run it and watch the ET value.</p>
+<ul><li><b>Start Button</b> (I0.0) → timer IN, PT = <b>T#5S</b>, Q → <b>Green Light</b> (Q0.2).</li>
+<li>Second rung: NC contact of the timer Q → <b>Red Light</b> (Q0.0).</li>
+<li>For the <b>TONR</b>, wire R to the <b>Reset Button</b> (I0.2).</li></ul>
+<p class="hint">The checker looks at which timer you used and tests that one. Swap the box for the next timer and check again, until you have done all four.</p>`,
+    seq: [['TON', 'green 5 s after Start held'], ['TOF', 'green on, off 5 s after release'], ['TP', 'green for 5 s from a press'], ['TONR', 'adds up held time, Reset clears']],
+    tests(prog, board) {
+      const box = prog.networks.map(n => n.box).find(b => b && /^(TON|TOF|TP|TONR)$/.test(b.type));
+      if (!box) return [{ name: 'A timer box is used', err: 'Add a TON, TOF, TP or TONR box with Start (I0.0) on IN.' }];
+      const r = [], h = new Harness(prog, board); h.run(200);
+      const lamps = () => (Q(h, 'Q0.2') ? 'G' : '') + (Q(h, 'Q0.0') ? 'R' : '');
+      r.push({ name: 'At rest: red on, green off', err: lamps() === 'R' ? null : 'Before Start is pressed expected red only.' });
+      const onAt = () => { const g = openTimesAny(h.trace, 'Q0.2'); return g; };
+      if (box.type === 'TON') {
+        const t0 = h.t; h.set('I0.0', true); h.run(6000);
+        const g = onAt()[0], d = g ? (g.start - t0) / 1000 : null;
+        r.push({ name: 'TON: green comes on 5 s after Start is held', err: d != null && Math.abs(d - 5) <= 0.2 ? null : d == null ? 'Green never came on while Start was held for 6 s.' : 'Green came on after ' + sec(d) + ' — expected 5 s.' });
+        h.set('I0.0', false); h.run(200);
+        r.push({ name: 'TON: releasing Start turns green off at once', err: lamps() === 'R' ? null : 'After releasing Start expected green off and red on.' });
+        const h2 = new Harness(prog, board); h2.run(200); h2.set('I0.0', true); h2.run(3000); h2.set('I0.0', false); h2.run(3000);
+        r.push({ name: 'TON: a 3 s press is too short', err: openTimesAny(h2.trace, 'Q0.2').length ? 'Green came on from a 3 s press — the TON should need 5 s.' : null });
+      } else if (box.type === 'TOF') {
+        h.set('I0.0', true); h.run(1000);
+        r.push({ name: 'TOF: green on at once while Start is held', err: lamps() === 'G' ? null : 'While Start is held expected green on and red off.' });
+        const t1 = h.t; h.set('I0.0', false); h.run(6000);
+        const g = onAt().pop(), d = g ? (g.end - t1) / 1000 : 0;
+        r.push({ name: 'TOF: green stays on 5 s after release', err: Math.abs(d - 5) <= 0.2 ? null : 'Green went off ' + sec(d) + ' after Start was released — expected 5 s.' });
+      } else if (box.type === 'TP') {
+        const t0 = h.t; h.set('I0.0', true); h.run(300); h.set('I0.0', false); h.run(6000);
+        const g = onAt()[0], d = g ? g.d : 0;
+        r.push({ name: 'TP: a short press gives a 5 s pulse', err: Math.abs(d - 5) <= 0.2 && g && g.start - t0 < 150 ? null : 'A 0.3 s press gave green for ' + sec(d) + ' — expected a 5 s pulse straight away.' });
+        const h2 = new Harness(prog, board); h2.run(200); h2.set('I0.0', true); h2.run(8000);
+        const g2 = openTimesAny(h2.trace, 'Q0.2')[0];
+        r.push({ name: 'TP: holding Start still gives only 5 s', err: g2 && Math.abs(g2.d - 5) <= 0.2 ? null : 'Holding Start for 8 s should still give a 5 s pulse.' });
+      } else {
+        h.set('I0.0', true); h.run(3000); h.set('I0.0', false); h.run(1500);
+        const early = Q(h, 'Q0.2');
+        h.set('I0.0', true); h.run(2300); h.set('I0.0', false); h.run(500);
+        r.push({ name: 'TONR: 3 s + 2 s of holding adds up to 5 s', err: early ? 'Green came on after only 3 s.' : Q(h, 'Q0.2') ? null : 'After holding Start for 3 s, releasing, then 2 s more, green should be on — the TONR keeps its time.' });
+        h.set('I0.2', true); h.run(200); h.set('I0.2', false); h.run(200);
+        r.push({ name: 'TONR: Reset (I0.2) clears it', err: lamps() === 'R' ? null : 'After pressing Reset expected green off and red on.' });
+      }
+      return r;
+    }
+  },
+  {
     id: 'R5', title: 'Timers: warning and delay stop', board: 'rig', allow: ['NO', 'NC', 'P', 'N', '=', 'S', 'R', 'TON', 'TOF', 'TP', 'TONR'],
     brief: `<p>Booklet Task 5b. Use an internal relay (M0.0) as the run command, then add the two timer scenarios.</p>
-<ul><li><b>Warning before start:</b> Start sounds the <b>Buzzer</b> (Q0.3) for <b>3 s</b>, then the conveyor (Q0.4) starts and the buzzer stops.</li>
+<ul><li><b>Warning before start:</b> Start sounds the <b>Sounder</b> (Q0.3) and lights the <b>Amber</b> beacon (Q0.1) for <b>5 s</b>, then the conveyor (Q0.4) starts and both go off.</li>
 <li><b>Delay stop:</b> Stop lets the conveyor run on for <b>5 s</b> to clear the belt, then it stops.</li>
 <li><b>E-Stop</b> stops the conveyor <b>immediately</b> — no run-on.</li>
-<li>Green Beacon while running, Red Beacon while stopped.</li></ul>
-<p class="hint">Test TON, TOF, TP and TONR on their own first — all four are in the palette.</p>`,
-    seq: [['Start', 'buzzer 3 s'], ['After 3 s', 'conveyor runs'], ['Stop', 'runs on 5 s'], ['E-Stop', 'stops at once']],
+</ul>
+<p class="hint">Test TON, TOF, TP and TONR on their own first (task R5a). The E-Stop needs its own contact in the conveyor rung, or the run-on timer will keep the belt going after it is pressed.</p>`,
+    seq: [['Start', 'amber + sounder 5 s'], ['After 5 s', 'conveyor runs'], ['Stop', 'runs on 5 s'], ['E-Stop', 'stops at once']],
     tests(prog, board) {
       const r = [], h = new Harness(prog, board); h.run(200); press(h, 'I0.0', 100);
       const t0 = h.t - 100;
-      r.push({ name: 'Start sounds the buzzer, conveyor waits', err: Q(h, 'Q0.3') && !Q(h, 'Q0.4') ? null : 'Straight after Start the buzzer should sound and the conveyor stay off.' });
-      h.run(4000);
-      const m = openTimesAny(h.trace, 'Q0.4'), b = openTimesAny(h.trace, 'Q0.3');
-      const st = m[0] ? (m[0].start - t0) / 1000 : null, bd = b[0] ? b[0].d : 0;
-      r.push({ name: 'Conveyor starts after 3 s and the buzzer stops', err: st != null && Math.abs(st - 3) <= 0.2 && Math.abs(bd - 3) <= 0.25 ? null : (st == null ? 'The conveyor never started.' : 'The conveyor started after ' + sec(st) + ' and the buzzer sounded for ' + sec(bd) + ' — both should be 3 s.') });
-      r.push({ name: 'Green on while running', err: Q(h, 'Q0.2') && !Q(h, 'Q0.0') ? null : 'While running the green beacon should be on and red off.' });
+      r.push({ name: 'Start sounds the warning, conveyor waits', err: Q(h, 'Q0.3') && Q(h, 'Q0.1') && !Q(h, 'Q0.4') ? null : 'Straight after Start the sounder and amber beacon should be on and the conveyor off.' });
+      h.run(6000);
+      const m = openTimesAny(h.trace, 'Q0.4'), b = openTimesAny(h.trace, 'Q0.3'), am = openTimesAny(h.trace, 'Q0.1');
+      const st = m[0] ? (m[0].start - t0) / 1000 : null, bd = b[0] ? b[0].d : 0, ad = am[0] ? am[0].d : 0;
+      r.push({ name: 'Conveyor starts after 5 s; sounder and amber stop', err: st != null && Math.abs(st - 5) <= 0.2 && Math.abs(bd - 5) <= 0.25 && Math.abs(ad - 5) <= 0.25 ? null : (st == null ? 'The conveyor never started.' : 'The conveyor started after ' + sec(st) + ', the sounder was on for ' + sec(bd) + ' and amber for ' + sec(ad) + ' — all should be 5 s.') });
       const ts = h.t; press(h, 'I0.1', 100); h.run(6000);
       const m2 = openTimesAny(h.trace, 'Q0.4').pop(), off = m2 ? (m2.end - ts) / 1000 : 0;
       r.push({ name: 'Delay stop: runs on for 5 s after Stop', err: Math.abs(off - 5) <= 0.25 ? null : 'After Stop the conveyor ran on for ' + sec(off) + ' — expected 5 s.' });
-      r.push({ name: 'Red on when stopped', err: Q(h, 'Q0.0') && !Q(h, 'Q0.2') ? null : 'When the conveyor has stopped the red beacon should be on.' });
-      const h2 = new Harness(prog, board); h2.run(200); press(h2, 'I0.0', 100); h2.run(3500); h2.set('I0.4', false); h2.run(150);
+      const h2 = new Harness(prog, board); h2.run(200); press(h2, 'I0.0', 100); h2.run(5500); h2.set('I0.4', false); h2.run(150);
       const e = Q(h2, 'Q0.4'); h2.run(6000); h2.set('I0.4', true); h2.run(500);
       r.push({ name: 'E-Stop stops it immediately and it stays stopped', err: e ? 'The conveyor kept running after the E-Stop was pressed.' : Q(h2, 'Q0.4') ? 'The conveyor restarted when the E-Stop was released.' : null });
       return r;
@@ -641,7 +682,7 @@ const SCENARIOS = [
   },
   {
     id: 'R6', title: 'Counters', board: 'rig', allow: ['NO', 'NC', 'P', 'N', '=', 'S', 'R', 'CMP', 'CTU', 'CTD', 'CTUD'],
-    brief: `<p>Booklet Task 5c and the Section 6 counter sheet. Test CTU and CTD, then build the <b>CTUD</b> below.</p>
+    brief: `<p>Booklet Task 5c. Test CTU and CTD (for CTD, wire LD to <b>Start</b> I0.0 to load PV), then build the <b>CTUD</b> below.</p>
 <ul><li>CU = <b>Photo Sensor Right</b> (I0.5), CD = <b>Photo Sensor Left</b> (I0.6), R = <b>Reset</b> (I0.2), LD = <b>Start</b> (I0.0), PV = <b>5</b>.</li>
 <li>QU → <b>Green</b>. QD → <b>Red</b>. Neither QU nor QD → <b>Amber</b>.</li></ul>
 <p class="hint">Click and hold a sensor on the rig to block it with your hand, or run parts past it with the conveyor.</p>`,
@@ -794,13 +835,13 @@ const T = (type, i, pt, extra = {}) => ({ type, inst: 'IEC_Timer_' + i + '_DB', 
 const run = () => net([G([NO('I0.0')], [NO('Q0.4')]), S1(NO('I0.1')), S1(NO('I0.4'))], [coil('=', 'Q0.4')], null, 'Conveyor run (Stop and E-Stop wired NC)');
 const lamps = () => [net([S1(NO('Q0.4'))], [coil('=', 'Q0.2')], null, 'Running'), net([S1(NCc('Q0.4'))], [coil('=', 'Q0.0')], null, 'Stopped')];
 const MODELS = {
-  R1: () => ({ networks: [net([S1(NO('I0.0'))], [coil('=', 'Q0.2')], null, 'NO contact'), net([S1(NCc('I0.2'))], [coil('=', 'Q0.1')], null, 'NC contact'), net([S1(NCc('I0.1'))], [coil('=', 'Q0.0')], null, 'Stop is wired NC — NC contact is TRUE when pressed')], mtags: {} }),
+  R1: () => ({ networks: [net([S1(NO('I0.0'))], [coil('=', 'Q0.4')], null, 'Start Button runs the Conveyor Motor (NO contact)')], mtags: {} }),
   R2: () => ({ networks: [run(), ...lamps()], mtags: {} }),
   R3: () => ({ networks: [
     net([S1(NO('I0.3')), S1(NO('I1.0')), S1(NCc('Q0.7')), S1(NO('I0.1')), S1(NO('I0.4'))], [coil('=', 'Q0.4')], null, 'Jog forward (interlocked)'),
     net([S1(NO('I0.3')), S1(NO('I1.1')), S1(NCc('Q0.4')), S1(NO('I0.1')), S1(NO('I0.4'))], [coil('=', 'Q0.7')], null, 'Jog reverse (interlocked)')], mtags: {} }),
   R4: () => {
-    const A = 'I0.0', B = 'I0.2';
+    const A = 'I0.0', B = 'I0.3';
     return { networks: [
       net([S1(NO(A)), S1(NO(B))], [coil('=', 'Q0.0')], null, 'AND'),
       net([G([NO(A)], [NO(B)])], [coil('=', 'Q0.1')], null, 'OR'),
@@ -811,12 +852,14 @@ const MODELS = {
       net([S1(NCc(A))], [coil('=', 'M10.2')], null, 'NOT')], mtags: { 'M10.0': 'NOR', 'M10.1': 'XNOR', 'M10.2': 'NOT A' } };
   },
   R5: () => ({ networks: [
-    net([G([NO('I0.0')], [NO('M0.0')]), S1(NO('I0.1')), S1(NO('I0.4'))], [coil('=', 'M0.0')], null, 'Run command'),
-    net([S1(NO('M0.0'))], [], T('TON', 0, 'T#3S'), 'Start warning time'),
-    net([S1(NO('M0.0')), S1(NCc('IEC_Timer_0_DB.Q'))], [coil('=', 'Q0.3')], null, 'Warning buzzer'),
-    net([S1(NO('IEC_Timer_0_DB.Q'))], [], T('TOF', 1, 'T#5S'), 'Delay stop (run-on)'),
-    net([S1(NO('IEC_Timer_1_DB.Q')), S1(NO('I0.4'))], [coil('=', 'Q0.4')], null, 'Conveyor — E-Stop stops it at once'),
-    ...lamps()], mtags: { 'M0.0': 'Start Command' } }),
+    net([G([NO('I0.0')], [NO('M0.0')]), S1(NO('I0.1')), S1(NO('I0.4'))], [coil('=', 'M0.0')], null, 'Start Command (Stop and E-Stop wired NC)'),
+    net([S1(NO('M0.0')), S1(NCc('Q0.4'))], [coil('=', 'Q0.1'), coil('=', 'Q0.3')], null, 'Warning: amber and sounder until the conveyor starts'),
+    net([S1(NO('M0.0'))], [coil('=', 'M0.1')], T('TON', 0, 'T#5S'), '5 s warning time'),
+    net([S1(NO('M0.1'))], [coil('=', 'M0.2')], T('TOF', 1, 'T#5S'), 'Delay stop: run on 5 s'),
+    net([S1(NO('M0.2')), S1(NO('I0.4'))], [coil('=', 'Q0.4')], null, 'Conveyor — E-Stop stops it at once')], mtags: { 'M0.0': 'Start Command', 'M0.1': 'On Delay', 'M0.2': 'Run On' } }),
+  R5a: () => ({ networks: [
+    net([S1(NO('I0.0'))], [coil('=', 'Q0.2')], T('TON', 0, 'T#5S'), 'On-delay timer'),
+    net([S1(NCc('IEC_Timer_0_DB.Q'))], [coil('=', 'Q0.0')], null, 'Red while the timer output is off')], mtags: {} }),
   R6: () => ({ networks: [
     net([S1(NO('I0.5'))], [coil('=', 'Q0.2')], { type: 'CTUD', inst: 'IEC_Counter_0_DB', pv: '5', cd: 'I0.6', r: 'I0.2', ld: 'I0.0' }, 'Up/down counter — QU drives green'),
     net([S1(NO('IEC_Counter_0_DB.QD'))], [coil('=', 'Q0.0')], null, 'Red at zero'),
@@ -1046,8 +1089,8 @@ let scen, board, prog, plc = null, running = false, speed = 1, undoStack = [], s
 const inputs = {};
 let passed = store.get('passed') || {};
 
-function curFault() { try { const v = +localStorage.getItem('plcgym-cyc.fault.' + scen.id); const r = localStorage.getItem('plcgym-cyc.fault.' + scen.id); return r !== null && v >= -1 && v < FAULTS.length ? v : -1; } catch (e) { return -1; } }
-function faultProg(i) { return i < 0 ? MODELS[scen.id]() : FAULTS[i].make(); }
+function curFault() { try { const v = +localStorage.getItem('plcgym-cyc.fault.' + scen.id); const r = localStorage.getItem('plcgym-cyc.fault.' + scen.id); return r !== null && v >= (scen.working2 ? -2 : -1) && v < FAULTS.length ? v : -1; } catch (e) { return -1; } }
+function faultProg(i) { return i === -2 && scen.working2 ? scen.working2.make() : i < 0 ? MODELS[scen.id]() : FAULTS[i].make(); }
 function starter(id) {
   if (typeof PAGE_STARTERS !== 'undefined' && PAGE_STARTERS[id]) return PAGE_STARTERS[id]();
   if (id === 'TL1') return { networks: [{ title: 'Start in Red', comment: '', groups: [{ branches: [[{ t: 'NO', op: 'M1.0' }]] }], coils: [{ type: 'S', op: 'M0.0' }], box: null }], mtags: { 'M0.0': 'State Red' } };
@@ -1469,7 +1512,7 @@ $('tabs').onclick = e => { const b = e.target.closest('[data-s]'); if (b && b.da
 function renderBrief() {
   const allowed = scen.allow.map(a => ({ NO: 'NO contact', NC: 'NC contact', P: 'P edge', N: 'N edge', '=': 'Coil', S: 'Set', R: 'Reset', CMP: 'Comparators' }[a] || a)).join(' · ');
   $('brief').innerHTML = `<p class="small" style="margin:0">${scen.id} · ${esc(board.name)} board</p><h2>${esc(scen.title)}</h2>${scen.brief}
-${scen.fault ? `<div class="row seg" style="margin:10px 0">${[{ name: 'Working program' }, ...FAULTS].map((f, j) => `<button type="button" data-fault="${j - 1}" aria-pressed="${j - 1 === curFault()}">${f.name}</button>`).join('')}</div><p class="small">Start with the <b>working program</b> to see how it should behave, then load a fault. Loading one replaces your program (Undo brings it back).</p>` : ''}
+${scen.fault ? `<div class="row seg${scen.working2 ? ' sm' : ''}" style="margin:10px 0">${[{ name: 'Working program', i: -1 }, ...(scen.working2 ? [{ name: scen.working2.name, i: -2 }] : []), ...FAULTS.map((f, j) => ({ name: f.name, i: j }))].map(f => `<button type="button" data-fault="${f.i}" aria-pressed="${f.i === curFault()}">${f.name}</button>`).join('')}</div><p class="small">Start with the <b>working program</b> to see how it should behave, then load a fault. Loading one replaces your program (Undo brings it back).</p>` : ''}
 <h3>Sequence</h3><table class="seq">${scen.seq.map(([a, b]) => `<tr><td>${esc(a)}</td><td>${esc(b)}</td></tr>`).join('')}</table>
 <h3>Instructions available</h3><p class="small" style="margin:0">${esc(allowed)}</p>`;
   $('brief').querySelectorAll('[data-fault]').forEach(b => b.onclick = () => {
@@ -1497,16 +1540,59 @@ function drawChart(test) {
   for (let t = 0; t <= Tm / 1000; t += (Tm > 30000 ? 10 : 5)) s += `<text x="${sx(t * 1000)}" y="${H - 4}" font-size="9" fill="var(--mute)" text-anchor="middle" font-family="IBM Plex Mono,monospace">${t}s</text>`;
   return `<div class="chart" style="margin-top:12px"><p class="small" style="margin:0 0 4px">What the checker saw — ${esc(test.name.split(' (')[0])}</p><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Timing chart of outputs during the test">${s}</svg></div>`;
 }
+
+// ---- "where to look" hints after a failed check ----
+function netKey(n) {
+  const norm = v => Array.isArray(v) ? v.map(norm) : v && typeof v === 'object'
+    ? Object.keys(v).sort().filter(k => v[k] !== undefined && v[k] !== null && v[k] !== '' && k !== 'title' && k !== 'comment').reduce((o, k) => (o[k] = norm(v[k]), o), {}) : v;
+  return JSON.stringify(norm({ groups: n.groups || [], coils: n.coils || [], box: n.box || null }));
+}
+function diffNets(ref) {   // networks of the current program that differ from the working program (1-based)
+  const a = prog.networks.map(netKey), b = ref.networks.map(netKey);
+  if (a.length === b.length) return { list: a.map((k, i) => k === b[i] ? 0 : i + 1).filter(Boolean) };
+  let i = 0, j = 0; while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  while (j < a.length - i && j < b.length - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
+  const list = []; for (let k = i; k < a.length - j; k++) list.push(k + 1);
+  return { list, missing: b.length > a.length, extra: a.length > b.length, at: i + 1 };
+}
+function writers(addr) {   // networks whose coils or box outputs write an address
+  const out = [];
+  prog.networks.forEach((n, i) => {
+    const hit = (n.coils || []).some(c => c.op === addr) || (n.box && Object.entries(n.box).some(([k, v]) => v === addr && !['inst', 'type', 'in', 'r', 'cu', 'cd', 'ld', 'en', 'pt', 'pv', 'value', 'min', 'max'].includes(k)));
+    if (hit) out.push(i + 1);
+  });
+  return out;
+}
+const nlist = l => l.length === 1 ? 'network ' + l[0] : 'networks ' + l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1];
+function whereHint(res) {
+  if (scen.fault) {
+    const f = curFault(), ref = f === -2 && scen.working2 ? scen.working2.make() : MODELS[scen.id]();
+    const d = diffNets(ref);
+    if (!d.list.length && !d.missing) return '';
+    let t = d.list.length ? 'Compared with the working program, the difference is in <b>' + nlist(d.list) + '</b>.' : '';
+    if (d.missing) t += ' A network has been deleted, near network ' + d.at + '.';
+    if (d.extra && !d.list.length) t += ' An extra network has been added.';
+    return t + ' Look there for the fault.';
+  }
+  const failed = res.filter(r => r.err && !r.optional && r.watch);
+  const addrs = [...new Set(failed.flatMap(r => r.watch).filter(a => /^[QM]/.test(a)))];
+  const named = addrs.filter(a => failed.some(r => r.err.includes(a) || ((board.outputs.find(o => o.addr === a) || {}).name && r.err.includes(board.outputs.find(o => o.addr === a).name))));
+  const use = named.length ? named : addrs;
+  if (!use.length || use.length > 3) return '';
+  addrs.length = 0; addrs.push(...use);
+  const parts = addrs.map(a => { const w = writers(a); const tag = (board.outputs.find(o => o.addr === a) || {}).name || (prog.mtags || {})[a] || ''; return `${a}${tag ? ' ' + esc(tag) : ''}: ${w.length ? nlist(w) : '<i>no network writes it</i>'}`; });
+  return 'Outputs in the failed checks are written here, so start by looking at these networks:<br>' + parts.join('<br>');
+}
 $('checkBtn').onclick = () => {
   const errs = problems(prog, board); showErrs(errs);
   if (errs.length) { $('results').innerHTML = `<div class="verdict fail">Fix the compile errors first.</div>`; return; }
   let res;
-  try { res = scen.tests(prog, board); } catch (e) { $('results').innerHTML = `<div class="verdict fail">The checker could not run this program.</div>`; return; }
+  try { res = (scen.working2 && curFault() === -2 && scen.working2.tests ? scen.working2.tests : scen.tests)(prog, board); } catch (e) { $('results').innerHTML = `<div class="verdict fail">The checker could not run this program.</div>`; return; }
   if (!res.length) { $('results').innerHTML = `<div class="verdict pass">Free play — there are no checks for this task.</div>`; return; }
   const must = res.filter(r => !r.optional), ok = must.every(r => !r.err), demo = scen.fault && curFault() < 0;
   if (!demo) passed[scen.id] = ok || !!passed[scen.id]; store.set('passed', passed); renderTabs();
   const failChart = res.find(r => r.trace && r.err) || res.find(r => r.trace);
-  $('results').innerHTML = `<div class="verdict ${ok ? 'pass' : 'fail'}">${demo ? (ok ? 'This is the working program, so every check passes. Now load a fault, find it and fix it.' : 'This started as the working program and you have changed it, so some checks now fail. Load a fault to start the task.') : ok ? 'All checks passed — show your assessor.' : (must.filter(r => r.err).length + ' of ' + must.length + ' checks failed.')}</div>
+  $('results').innerHTML = `<div class="verdict ${ok ? 'pass' : 'fail'}">${demo ? (ok ? 'This is the working program, so every check passes. Now load a fault, find it and fix it.' : 'This started as the working program and you have changed it, so some checks now fail. Load a fault to start the task.') : ok ? 'All checks passed — show your assessor.' : (must.filter(r => r.err).length + ' of ' + must.length + ' checks failed.')}</div>${!ok && !demo ? (h => h ? `<div class="where">${h}</div>` : '')(whereHint(res)) : ''}
 <ul class="res">${res.map(r => `<li><span class="${r.err ? (r.optional ? 'op' : 'no') : 'ok'}">${r.err ? (r.optional ? '–' : '✗') : '✓'}</span><span>${esc(r.name)}${r.err ? `<small>${esc(r.err)}</small>` : ''}</span></li>`).join('')}</ul>${failChart ? drawChart(failChart) : ''}`;
 };
 
